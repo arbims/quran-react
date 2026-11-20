@@ -2,7 +2,6 @@ import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useEffect, useState } from 'react';
 import { Modal, Pressable, StyleSheet, Switch, Text, TextInput, TouchableOpacity, View } from 'react-native';
-import { ARABIC_FONT } from '../constants';
 
 interface AudioRangeModalProps {
   visible: boolean;
@@ -236,7 +235,6 @@ const styles = StyleSheet.create({
     textAlign: 'right',
     marginRight: 10,
     letterSpacing: 0.3,
-    fontFamily: ARABIC_FONT,
   },
   modalSubtitle: {
     fontSize: 15,
@@ -245,7 +243,6 @@ const styles = StyleSheet.create({
     marginBottom: 24,
     fontWeight: '500',
     opacity: 0.9,
-    fontFamily: ARABIC_FONT,
   },
   section: {
     marginBottom: 20,
@@ -256,7 +253,6 @@ const styles = StyleSheet.create({
     textAlign: 'right',
     marginBottom: 12,
     fontWeight: '600',
-    fontFamily: ARABIC_FONT,
   },
   switchRow: {
     flexDirection: 'row',
@@ -273,7 +269,6 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     textAlign: 'right',
     flex: 1,
-    fontFamily: ARABIC_FONT,
   },
   inputContainer: {
     flexDirection: 'row',
@@ -294,7 +289,6 @@ const styles = StyleSheet.create({
     textAlign: 'right',
     color: '#FFFFFF',
     fontWeight: '600',
-    fontFamily: ARABIC_FONT,
   },
   modalButtons: {
     flexDirection: 'row',
@@ -331,6 +325,5 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '700',
     color: '#FFFFFF',
-    fontFamily: ARABIC_FONT,
   },
 });

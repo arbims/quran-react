@@ -155,7 +155,6 @@ const styles = StyleSheet.create({
     fontSize: 15,
     color: '#FFFFFF',
     letterSpacing: 0.5,
-    fontFamily: 'NotoKufiArabic_400Regular',
   },
   navbarCenter: {
     flex: 1,
@@ -176,7 +175,6 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     textAlign: 'right',
     letterSpacing: 0.3,
-    fontFamily: 'NotoKufiArabic_400Regular',
   },
   bookContainer: {
     flexDirection: 'row',

@@ -1,6 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as FileSystem from 'expo-file-system/legacy';
-import { Platform } from 'react-native';
 import { AUDIO_DOWNLOAD_PREFERENCE_KEY, AUDIO_ZIP_DOWNLOAD_URL, AUDIO_ZIP_FILENAME } from '../constants';
 
 /**
@@ -11,16 +10,13 @@ import { AUDIO_DOWNLOAD_PREFERENCE_KEY, AUDIO_ZIP_DOWNLOAD_URL, AUDIO_ZIP_FILENA
 const getAudioStorageDir = (): string => `${FileSystem.documentDirectory}audio/`;
 
 /**
- * Import dynamique de react-native-zip-archive pour éviter l'erreur NativeEventEmitter
- * sur le web (react-native-web n'implémente pas cette API native).
+ * Le téléchargement et l'extraction des fichiers audio sont DÉSACTIVÉS.
+ * Le module natif `react-native-zip-archive` a été retiré afin de permettre
+ * l'exécution dans Expo Go (qui n'embarque que les modules natifs du SDK Expo).
+ * Les fonctions de téléchargement ci-dessous lèvent désormais une erreur explicite.
  */
-const getUnzip = async () => {
-  if (Platform.OS === 'web') {
-    throw new Error('L\'extraction du fichier ZIP n\'est pas supportée sur le web. Utilisez l\'application Android.');
-  }
-  const { unzip } = await import('react-native-zip-archive');
-  return unzip;
-};
+const AUDIO_DOWNLOAD_DISABLED_MESSAGE =
+  'Le téléchargement des fichiers audio est désactivé dans cette version.';
 
 export type AudioDownloadPreference = 'never' | 'ask' | 'always';
 
@@ -388,131 +384,15 @@ export const downloadAudioZip = async (
 };
 
 export const extractAudioZip = async (): Promise<void> => {
-  try {
-    const zipUri = getCachedZipUri();
-    const audioDir = getAudioStorageDir();
-
-    // Créer le répertoire audio s'il n'existe pas
-    const dirInfo = await FileSystem.getInfoAsync(audioDir);
-    if (!dirInfo.exists) {
-      await FileSystem.makeDirectoryAsync(audioDir, { intermediates: true });
-    }
-    
-    // Vérifier si le ZIP existe et est valide
-    const zipInfo = await FileSystem.getInfoAsync(zipUri);
-    if (!zipInfo.exists) {
-      throw new Error('Le fichier ZIP n\'existe pas. Veuillez d\'abord télécharger le ZIP.');
-    }
-    
-    // Vérifier que le fichier n'est pas vide ou trop petit
-    if (!zipInfo.size || zipInfo.size < 1024) {
-      console.error('❌ Le fichier ZIP est invalide (trop petit ou vide), suppression...');
-      await FileSystem.deleteAsync(zipUri, { idempotent: true });
-      throw new Error('Le fichier ZIP téléchargé est invalide. Veuillez réessayer le téléchargement.');
-    }
-    
-    try {
-      console.log('📦 Lecture du fichier ZIP...');
-      
-      // Vérifier d'abord la taille du fichier
-      const zipInfo = await FileSystem.getInfoAsync(zipUri);
-      if (zipInfo.exists && zipInfo.size) {
-        console.log(`📦 Taille du fichier ZIP: ${(zipInfo.size / 1024 / 1024).toFixed(2)} MB`);
-        
-        // Si le fichier est très petit (< 1 KB), c'est probablement une page HTML d'erreur
-        if (zipInfo.size < 1024) {
-          throw new Error('Le fichier téléchargé est trop petit pour être un ZIP valide. Vérifiez que le fichier Google Drive est bien partagé publiquement et que l\'ID est correct.');
-        }
-      }
-      
-      // Utiliser react-native-zip-archive pour décompresser sans charger tout en mémoire
-      // Cette bibliothèque utilise du code natif et peut gérer les gros fichiers efficacement
-      console.log('📦 Décompression du fichier ZIP avec react-native-zip-archive...');
-      console.log(`📦 Extraction vers: ${audioDir}`);
-      
-      try {
-        // react-native-zip-archive décompresse directement depuis le fichier
-        // sans charger tout en mémoire (import dynamique pour éviter NativeEventEmitter sur web)
-        const unzip = await getUnzip();
-        await unzip(zipUri, audioDir);
-        
-        // Vérifier combien de fichiers .mp3 ont été extraits
-        const files = await FileSystem.readDirectoryAsync(audioDir);
-        const mp3Files = files.filter(file => file.endsWith('.mp3'));
-        
-        console.log(`✅ ${mp3Files.length} fichiers audio extraits avec succès`);
-        
-        if (mp3Files.length === 0) {
-          throw new Error('Aucun fichier .mp3 trouvé dans le ZIP après extraction');
-        }
-      } catch (unzipError: any) {
-        console.error('❌ Erreur lors de la décompression avec react-native-zip-archive:', unzipError);
-        throw new Error(`Erreur lors de la décompression: ${unzipError.message || 'Erreur inconnue'}`);
-      }
-    } catch (extractError: any) {
-      console.error('❌ Erreur lors de la décompression du ZIP:', extractError);
-      throw new Error(`Erreur lors de la décompression: ${extractError.message || 'Erreur inconnue'}`);
-    }
-  } catch (error: any) {
-    console.error('❌ Erreur lors de la décompression du ZIP:', error);
-    throw error;
-  }
+  // Fonctionnalité désactivée : l'extraction nécessitait `react-native-zip-archive`.
+  throw new Error(AUDIO_DOWNLOAD_DISABLED_MESSAGE);
 };
 
 export const downloadAndExtractAudioZip = async (
-  onProgress?: (progress: number) => void
+  _onProgress?: (progress: number) => void
 ): Promise<void> => {
-  try {
-    // Vérifier si les fichiers sont déjà extraits
-    const filesExtracted = await areAudioFilesExtracted();
-    if (filesExtracted) {
-      console.log('✅ Les fichiers audio sont déjà extraits');
-      return;
-    }
-    
-    // Vérifier si le ZIP est déjà téléchargé
-    const zipCached = await isZipCached();
-    
-    if (!zipCached) {
-      // Télécharger le ZIP
-      console.log('📥 Téléchargement du fichier ZIP...');
-      await downloadAudioZip((progress) => {
-        if (onProgress) {
-          onProgress(progress * 0.8);
-        }
-      });
-      // Marquer le ZIP comme téléchargé en entier (évite de réutiliser un ZIP partiel après crash)
-      try {
-        await FileSystem.writeAsStringAsync(getZipCompleteMarkerUri(), '1');
-      } catch (markerErr) {
-        console.warn('⚠️ Impossible d\'écrire le marqueur ZIP:', markerErr);
-      }
-    } else {
-      console.log('✅ Le fichier ZIP est déjà téléchargé');
-      if (onProgress) {
-        onProgress(0.8);
-      }
-    }
-    
-    // Décompresser le ZIP
-    console.log('📦 Décompression du fichier ZIP...');
-    try {
-      await extractAudioZip();
-    } catch (extractError: any) {
-      // ZIP corrompu ou extraction échouée → supprimer pour forcer un nouveau téléchargement
-      console.error('❌ Échec extraction ZIP, nettoyage du cache:', extractError);
-      await clearDownloadCacheForRetry();
-      throw extractError;
-    }
-    
-    if (onProgress) {
-      onProgress(1.0);
-    }
-    
-    console.log('✅ Fichiers audio téléchargés et extraits avec succès');
-  } catch (error: any) {
-    console.error('❌ Erreur lors du téléchargement et de l\'extraction du ZIP:', error);
-    throw error;
-  }
+  // Fonctionnalité désactivée : le téléchargement/extraction nécessitait
+  // `react-native-zip-archive`, retiré pour la compatibilité Expo Go.
+  throw new Error(AUDIO_DOWNLOAD_DISABLED_MESSAGE);
 };
 

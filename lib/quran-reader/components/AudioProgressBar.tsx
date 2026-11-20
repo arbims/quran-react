@@ -1,58 +1,67 @@
 import { Ionicons } from '@expo/vector-icons';
-import { LinearGradient } from 'expo-linear-gradient';
 import React, { useRef, useState } from 'react';
-import { PanResponder, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
+import {
+  ActivityIndicator,
+  PanResponder,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ARABIC_FONT } from '../constants';
 
-/**
- * Floating movable AudioProgressBar
- * - Floats above content (position absolute, rounded corners, shadow)
- * - Draggable: drag the top area (reciter + controls) to move the bar anywhere on screen
- * - Seek: drag horizontally on the progress strip to seek
- * - Default position: bottom of screen; position persists while moved
- */
+import { catalogSurahs } from '@/data/catalog';
+import type { Reciter } from '../reciters';
+import { AppColors } from '../theme/appColors';
 
-const BAR_APPROX_HEIGHT = 160;
+const BAR_APPROX_HEIGHT = 150;
 const MARGIN = 16;
 
-// Bleu Qaloun : principal #3F5FE8, clair #5B7FFF, foncé #2D4AC7
-const BLUE_MAIN = '#3F5FE8';
-const BLUE_LIGHT = '#5B7FFF';
-const BLUE_DARK = '#2D4AC7';
-
-interface AudioProgressBarProps {
-  currentTime: number;
-  duration: number;
+type Props = {
+  progress: number;
   isPlaying: boolean;
   isLoading: boolean;
-  onSeek: (time: number) => void;
+  isError?: boolean;
+  surah: number;
+  ayah: number;
+  reciter: Reciter;
+  speed: number;
+  repeatAyah: boolean;
+  onSeekProgress: (progress: number) => void;
   onPlayPause: () => void;
   onStop: () => void;
-  isLooping: boolean;
-  onToggleLoop: () => void;
-}
-
-const formatTime = (seconds: number): string => {
-  if (!isFinite(seconds) || isNaN(seconds) || seconds < 0) {
-    return '00:00';
-  }
-  const mins = Math.floor(seconds / 60);
-  const secs = Math.floor(seconds % 60);
-  return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+  onNextAyah: () => void;
+  onPreviousAyah: () => void;
+  onToggleRepeat: () => void;
+  onCycleSpeed: () => void;
 };
 
-export const AudioProgressBar: React.FC<AudioProgressBarProps> = ({
-  currentTime,
-  duration,
+function speedLabel(speed: number): string {
+  if (Math.abs(speed - 1) < 0.01) return '1x';
+  if (speed === Math.round(speed)) return `${Math.round(speed)}x`;
+  return `${speed}x`;
+}
+
+/** Lecteur flottant — aligné sur quran_app AudioBar (progress ayah). */
+export function AudioProgressBar({
+  progress,
   isPlaying,
   isLoading,
-  onSeek,
+  isError,
+  surah,
+  ayah,
+  reciter,
+  speed,
+  repeatAyah,
+  onSeekProgress,
   onPlayPause,
   onStop,
-  isLooping,
-  onToggleLoop,
-}) => {
+  onNextAyah,
+  onPreviousAyah,
+  onToggleRepeat,
+  onCycleSpeed,
+}: Props) {
   const insets = useSafeAreaInsets();
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
   const [isDragging, setIsDragging] = useState(false);
@@ -71,307 +80,262 @@ export const AudioProgressBar: React.FC<AudioProgressBarProps> = ({
   React.useEffect(() => {
     if (!hasUserMovedBar) {
       const y = getBottomY();
-      setPosition((prev) => ({ x: MARGIN, y }));
+      setPosition({ x: MARGIN, y });
       dragStartPosition.current = { x: MARGIN, y };
     }
   }, [screenHeight, insets.bottom, hasUserMovedBar]);
 
-  const progress = duration > 0 ? (currentTime / duration) * 100 : 0;
-  const displayProgress = isDragging ? dragProgress : progress;
+  const displayProgress = isDragging ? dragProgress : progress * 100;
+  const surahMeta = catalogSurahs.find((s) => s.id === surah);
 
   const updateSeekPosition = (pageX: number, shouldSeek = false) => {
-    if (progressBarRef.current && duration > 0) {
-      progressBarRef.current.measure((fx, fy, width, height, px, py) => {
-        const relativePosition = Math.max(0, Math.min(1, (pageX - px) / width));
-        const seekTime = relativePosition * duration;
-        setDragProgress(relativePosition * 100);
-        if (shouldSeek) {
-          onSeek(seekTime);
-        }
-      });
-    }
+    if (!progressBarRef.current) return;
+    progressBarRef.current.measure((_fx, _fy, width, _h, px) => {
+      const relative = Math.max(0, Math.min(1, (pageX - px) / width));
+      setDragProgress(relative * 100);
+      if (shouldSeek) onSeekProgress(relative);
+    });
   };
 
-  const panResponder = useRef(
+  const seekPan = useRef(
     PanResponder.create({
       onStartShouldSetPanResponder: () => true,
-      onMoveShouldSetPanResponder: (_, gestureState) => {
-        return Math.abs(gestureState.dx) > 10;
-      },
-      onPanResponderGrant: (evt) => {
+      onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 10,
+      onPanResponderGrant: (e) => {
         setIsDragging(true);
-        updateSeekPosition(evt.nativeEvent.pageX, false);
+        updateSeekPosition(e.nativeEvent.pageX, false);
       },
-      onPanResponderMove: (evt) => {
-        updateSeekPosition(evt.nativeEvent.pageX, false);
-      },
-      onPanResponderRelease: (evt) => {
-        updateSeekPosition(evt.nativeEvent.pageX, true);
+      onPanResponderMove: (e) => updateSeekPosition(e.nativeEvent.pageX, false),
+      onPanResponderRelease: (e) => {
+        updateSeekPosition(e.nativeEvent.pageX, true);
         setIsDragging(false);
       },
-      onPanResponderTerminate: (evt) => {
-        updateSeekPosition(evt.nativeEvent.pageX, true);
+      onPanResponderTerminate: (e) => {
+        updateSeekPosition(e.nativeEvent.pageX, true);
         setIsDragging(false);
       },
     })
   ).current;
 
-  const isDraggingBarRef = useRef(false);
-
-  const moveBarPanResponder = useRef(
+  const moveBarPan = useRef(
     PanResponder.create({
       onStartShouldSetPanResponder: () => true,
       onMoveShouldSetPanResponder: () => true,
       onPanResponderGrant: () => {
         dragStartPosition.current = positionRef.current;
       },
-      onPanResponderMove: (_, gestureState) => {
-        isDraggingBarRef.current = true;
+      onPanResponderMove: (_, g) => {
         setHasUserMovedBar(true);
-        const { dx, dy } = gestureState;
         const start = dragStartPosition.current;
-        const newX = Math.max(0, Math.min(screenWidth - barWidth, start.x + dx));
-        const newY = Math.max(0, Math.min(screenHeight - BAR_APPROX_HEIGHT, start.y + dy));
-        setPosition({ x: newX, y: newY });
+        setPosition({
+          x: Math.max(0, Math.min(screenWidth - barWidth, start.x + g.dx)),
+          y: Math.max(0, Math.min(screenHeight - BAR_APPROX_HEIGHT, start.y + g.dy)),
+        });
       },
       onPanResponderRelease: () => {
         dragStartPosition.current = positionRef.current;
-        setTimeout(() => {
-          isDraggingBarRef.current = false;
-        }, 150);
       },
     })
   ).current;
 
   const containerStyle = hasUserMovedBar
-    ? { left: position.x, top: position.y, width: barWidth, paddingBottom: 16 }
+    ? { left: position.x, top: position.y, width: barWidth }
     : {
         bottom: MARGIN + Math.max(insets.bottom, 0),
         left: MARGIN,
         right: MARGIN,
-        width: undefined,
-        paddingBottom: 16,
       };
 
   return (
-    <LinearGradient
-      colors={['#2D4AC7FA', '#3F5FE8FA']}
-      start={{ x: 0, y: 0 }}
-      end={{ x: 0, y: 1 }}
-      style={[styles.container, containerStyle]}
+    <View
+      style={[
+        styles.container,
+        containerStyle,
+        isError && styles.containerError,
+      ]}
       onStartShouldSetResponder={() => true}
-      onResponderTerminationRequest={() => false}
-      onTouchStart={(e) => {
-        e.stopPropagation();
-      }}
-      onTouchEnd={(e) => {
-        e.stopPropagation();
-      }}
+      onTouchStart={(e) => e.stopPropagation()}
+      onTouchEnd={(e) => e.stopPropagation()}
     >
-      <View style={styles.content}>
-        <View style={styles.draggableArea} {...moveBarPanResponder.panHandlers}>
-          <View style={styles.reciterContainer}>
-            <Ionicons name="reorder-three" size={20} color="rgba(255,255,255,0.7)" style={styles.dragHandleIcon} />
-            <Text style={styles.reciterText} allowFontScaling={false}>الشيخ محمد سحيم</Text>
-          </View>
-
-          <View style={styles.controlsContainer}>
-            <TouchableOpacity
-              onPress={onPlayPause}
-              disabled={isLoading}
-              style={[styles.controlButton, isLoading && styles.controlButtonDisabled]}
-              activeOpacity={0.7}
-            >
-              <Ionicons
-                name={isPlaying ? 'pause' : 'play'}
-                size={24}
-                color="#FFFFFF"
-              />
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              onPress={onStop}
-              disabled={isLoading}
-              style={[styles.controlButton, isLoading && styles.controlButtonDisabled]}
-              activeOpacity={0.7}
-            >
-              <Ionicons
-                name="stop"
-                size={24}
-                color="#FFFFFF"
-              />
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              onPress={onToggleLoop}
-              disabled={isLoading}
-              style={[styles.controlButton, isLooping && styles.controlButtonActive]}
-              activeOpacity={0.7}
-            >
-              <Ionicons
-                name="repeat"
-                size={24}
-                color={isLooping ? '#FFD700' : '#FFFFFF'}
-              />
-            </TouchableOpacity>
-
-            <View style={styles.timeContainer}>
-              <Text style={styles.timeText} allowFontScaling={false}>{formatTime(isDragging ? (dragProgress / 100) * duration : currentTime)}</Text>
-              <Text style={styles.separatorText} allowFontScaling={false}>/</Text>
-              <Text style={styles.timeText} allowFontScaling={false}>{duration > 0 ? formatTime(duration) : '--:--'}</Text>
-            </View>
-          </View>
-        </View>
-
-        <View
-          ref={progressBarRef}
-          style={styles.progressBarContainer}
-          {...panResponder.panHandlers}
-        >
-          <View style={styles.progressBarBackground}>
-            <LinearGradient
-              colors={[BLUE_LIGHT, BLUE_MAIN, BLUE_DARK]}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 0 }}
-              style={[
-                styles.progressBarFill,
-                { width: `${Math.min(Math.max(displayProgress, 0), 100)}%` }
-              ]}
-            />
-            <View
-              style={[
-                styles.progressBarThumb,
-                { left: `${Math.min(Math.max(displayProgress, 0), 100)}%` }
-              ]}
-            />
-          </View>
+      <View style={styles.header} {...moveBarPan.panHandlers}>
+        <View style={styles.headerText}>
+          <Text style={[styles.reciter, isError && styles.errorText]} allowFontScaling={false}>
+            {isError ? 'تعذّر تشغيل التلاوة' : `القارئ: ${reciter.nameAr}`}
+          </Text>
+          <Text style={[styles.meta, isError && styles.errorSub]} allowFontScaling={false}>
+            {isError
+              ? 'تحقق من الاتصال ثم أعد المحاولة'
+              : `سورة ${surahMeta?.nameAr ?? ''} • الآية ${ayah}`}
+          </Text>
         </View>
       </View>
-    </LinearGradient>
+
+      <View ref={progressBarRef} style={styles.sliderHit} {...seekPan.panHandlers}>
+        <View style={styles.track}>
+          <View
+            style={[
+              styles.fill,
+              { width: `${Math.min(Math.max(displayProgress, 0), 100)}%` },
+            ]}
+          />
+          <View
+            style={[
+              styles.thumb,
+              { left: `${Math.min(Math.max(displayProgress, 0), 100)}%` },
+            ]}
+          />
+        </View>
+      </View>
+
+      <View style={styles.controls}>
+        <TouchableOpacity onPress={onStop} style={styles.iconBtn} hitSlop={8}>
+          <Ionicons name="stop" size={26} color={AppColors.headerBlueDark} />
+        </TouchableOpacity>
+
+        {/* RTL mushaf : skip_next = ayah précédente visuelle */}
+        <TouchableOpacity onPress={onPreviousAyah} style={styles.iconBtn} hitSlop={8}>
+          <Ionicons name="play-skip-forward" size={26} color={AppColors.headerBlueDark} />
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          onPress={onPlayPause}
+          disabled={isLoading}
+          style={styles.playBtn}
+          activeOpacity={0.85}
+        >
+          {isLoading ? (
+            <ActivityIndicator color="#fff" />
+          ) : (
+            <Ionicons
+              name={isError ? 'refresh' : isPlaying ? 'pause' : 'play'}
+              size={30}
+              color="#fff"
+            />
+          )}
+        </TouchableOpacity>
+
+        <TouchableOpacity onPress={onNextAyah} style={styles.iconBtn} hitSlop={8}>
+          <Ionicons name="play-skip-back" size={26} color={AppColors.headerBlueDark} />
+        </TouchableOpacity>
+
+        <TouchableOpacity onPress={onToggleRepeat} style={styles.iconBtn} hitSlop={8}>
+          <Ionicons
+            name={repeatAyah ? 'repeat' : 'repeat-outline'}
+            size={24}
+            color={repeatAyah ? AppColors.headerBlue : AppColors.headerBlueDark}
+          />
+        </TouchableOpacity>
+
+        <TouchableOpacity onPress={onCycleSpeed} style={styles.speedBtn} hitSlop={8}>
+          <Text style={styles.speedText} allowFontScaling={false}>
+            {speedLabel(speed)}
+          </Text>
+        </TouchableOpacity>
+      </View>
+    </View>
   );
-};
+}
 
 const styles = StyleSheet.create({
   container: {
     position: 'absolute',
-    paddingTop: 16,
-    paddingHorizontal: 20,
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.25)',
+    paddingTop: 10,
+    paddingHorizontal: 10,
+    paddingBottom: 8,
+    borderRadius: 16,
+    backgroundColor: '#E8F1FA',
     zIndex: 1000,
-    elevation: 24,
+    elevation: 12,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.35,
+    shadowOpacity: 0.12,
     shadowRadius: 12,
   },
-  content: {
-    width: '100%',
+  containerError: {
+    backgroundColor: '#FFEBEE',
   },
-  draggableArea: {
-    width: '100%',
-    paddingVertical: 4,
-  },
-  reciterContainer: {
-    flexDirection: 'row',
+  header: {
+    flexDirection: 'row-reverse',
     alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 8,
-    paddingVertical: 4,
+    paddingHorizontal: 4,
   },
-  dragHandleIcon: {
-    marginRight: 8,
+  headerText: {
+    flex: 1,
+    alignItems: 'flex-end',
   },
-  reciterText: {
+  reciter: {
     fontSize: 14,
-    color: '#FFFFFF',
-    opacity: 0.9,
-    fontFamily: ARABIC_FONT,
-    fontWeight: '500',
-    textAlign: 'center',
-  },
-  controlsContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'flex-start',
-    marginBottom: 12,
-    gap: 12,
-  },
-  controlButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: 'rgba(255, 255, 255, 0.15)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.2)',
-  },
-  controlButtonDisabled: {
-    opacity: 0.5,
-  },
-  controlButtonActive: {
-    backgroundColor: 'rgba(255, 215, 0, 0.3)',
-    borderColor: 'rgba(255, 215, 0, 0.5)',
-  },
-  timeContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginLeft: 'auto',
-    gap: 8,
-  },
-  timeText: {
-    fontSize: 14,
-    color: '#FFFFFF',
-    opacity: 0.9,
-    fontFamily: ARABIC_FONT,
     fontWeight: '600',
-    minWidth: 45,
-    textAlign: 'center',
+    color: '#1A1A1A',
+    textAlign: 'right',
   },
-  separatorText: {
-    fontSize: 14,
-    color: '#FFFFFF',
-    opacity: 0.6,
-    fontFamily: ARABIC_FONT,
+  meta: {
+    fontSize: 12,
+    color: '#616161',
+    marginTop: 2,
+    textAlign: 'right',
   },
-  progressBarContainer: {
-    width: '100%',
-    height: 40,
+  errorText: {
+    color: '#B71C1C',
+  },
+  errorSub: {
+    color: '#C62828',
+  },
+  sliderHit: {
+    height: 36,
     justifyContent: 'center',
-    paddingVertical: 10,
+    marginTop: 2,
   },
-  progressBarBackground: {
-    width: '100%',
-    height: 6,
-    backgroundColor: 'rgba(255, 255, 255, 0.2)',
-    borderRadius: 3,
-    overflow: 'visible',
+  track: {
+    height: 3,
+    borderRadius: 2,
+    backgroundColor: 'rgba(43,93,182,0.2)',
     position: 'relative',
+    overflow: 'visible',
   },
-  progressBarFill: {
+  fill: {
     position: 'absolute',
     left: 0,
     top: 0,
-    height: '100%',
-    borderRadius: 3,
-    minWidth: 2,
+    bottom: 0,
+    backgroundColor: AppColors.headerBlue,
+    borderRadius: 2,
   },
-  progressBarThumb: {
+  thumb: {
     position: 'absolute',
-    top: -8,
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    backgroundColor: '#FFFFFF',
-    borderWidth: 2,
-    borderColor: BLUE_DARK,
-    marginLeft: -11,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.3,
-    shadowRadius: 3,
-    elevation: 3,
+    top: -4.5,
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+    backgroundColor: AppColors.headerBlue,
+    marginLeft: -6,
+  },
+  controls: {
+    flexDirection: 'row-reverse',
+    alignItems: 'center',
+    justifyContent: 'space-evenly',
+    marginTop: 2,
+  },
+  iconBtn: {
+    padding: 6,
+  },
+  playBtn: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    backgroundColor: AppColors.headerBlue,
+    alignItems: 'center',
+    justifyContent: 'center',
+    elevation: 2,
+  },
+  speedBtn: {
+    minWidth: 40,
+    paddingHorizontal: 8,
+    paddingVertical: 6,
+  },
+  speedText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: AppColors.headerBlueDark,
   },
 });

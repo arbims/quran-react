@@ -14,23 +14,25 @@
       "infoPlist": {
         "UIBackgroundModes": [
           "audio"
-        ]
+        ],
+        "NSMicrophoneUsageDescription": "يُستخدم الميكروفون لمتابعة قراءتك في مساعد الحفظ.",
+        "NSSpeechRecognitionUsageDescription": "يُستخدم التعرّف على الكلام لمتابعة قراءتك في مساعد الحفظ."
       }
     },
     "androidStatusBar": {
       "hidden": true,
       "translucent": true,
-      "backgroundColor": "#E6F4FE"
+      "backgroundColor": "#2B5DB6"
     },
     "androidNavigationBar": {
-      "visible": false
+      "barStyle": "light-content",
+      "backgroundColor": "#2A2A2A",
+      "enforceContrast": false
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
-        "foregroundImage": "./assets/icon.png",
-        "backgroundImage": "./assets/icon.png",
-        "monochromeImage": "./assets/icon.png"
+        "backgroundColor": "#3C4DE3",
+        "foregroundImage": "./assets/branding/adaptive-icon.png"
       },
       "edgeToEdgeEnabled": true,
       "predictiveBackGestureEnabled": false,
@@ -53,12 +55,12 @@
       [
         "expo-splash-screen",
         {
-          "image": "./assets/icon.png",
-          "imageWidth": 200,
+          "image": "./assets/branding/splash_basmala_android12.png",
+          "imageWidth": 140,
           "resizeMode": "contain",
-          "backgroundColor": "#E6F4FE",
+          "backgroundColor": "#FFFFFF",
           "dark": {
-            "backgroundColor": "#E6F4FE"
+            "backgroundColor": "#FFFFFF"
           }
         }
       ],
@@ -68,6 +70,16 @@
         "expo-av",
         {
           "microphonePermission": false
+        }
+      ],
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "يُستخدم الميكروفون لمتابعة قراءتك في مساعد الحفظ.",
+          "speechRecognitionPermission": "يُستخدم التعرّف على الكلام لمتابعة قراءتك في مساعد الحفظ.",
+          "androidSpeechServicePackages": [
+            "com.google.android.googlequicksearchbox"
+          ]
         }
       ]
     ],

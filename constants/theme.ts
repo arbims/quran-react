@@ -1,41 +1,30 @@
-/**
- * Below are the colors that are used in the app. The colors are defined in the light and dark mode.
- * There are many other ways to style your app. For example, [Nativewind](https://www.nativewind.dev/), [Tamagui](https://tamagui.dev/), [unistyles](https://reactnativeunistyles.vercel.app), etc.
- */
-
 import { Platform } from 'react-native';
-
-const tintColorLight = '#3F5FE8';
-const tintColorDark = '#5B7FFF';
+import { AppColors } from '@/lib/quran-reader/theme/appColors';
 
 export const Colors = {
   light: {
-    text: '#000000',
-    background: '#FFFFFF',
-    tint: tintColorLight,
-    icon: '#000000',
-    tabIconDefault: '#000000',
-    tabIconSelected: tintColorLight,
+    text: '#1A1A1A',
+    background: AppColors.pageBackground,
+    tint: AppColors.headerBlue,
+    icon: AppColors.headerBlue,
+    tabIconDefault: '#687076',
+    tabIconSelected: AppColors.headerBlue,
   },
   dark: {
-    text: '#FFFFFF',
-    background: '#3F5FE8',
-    tint: '#3F5FE8',
-    icon: '#FFFFFF',
-    tabIconDefault: '#FFFFFF',
-    tabIconSelected: '#3F5FE8',
+    text: '#F5EFE4',
+    background: '#121212',
+    tint: AppColors.headerBlue,
+    icon: '#fff',
+    tabIconDefault: '#9BA1A6',
+    tabIconSelected: AppColors.headerBlue,
   },
 };
 
 export const Fonts = Platform.select({
   ios: {
-    /** iOS `UIFontDescriptorSystemDesignDefault` */
     sans: 'system-ui',
-    /** iOS `UIFontDescriptorSystemDesignSerif` */
     serif: 'ui-serif',
-    /** iOS `UIFontDescriptorSystemDesignRounded` */
     rounded: 'ui-rounded',
-    /** iOS `UIFontDescriptorSystemDesignMonospaced` */
     mono: 'ui-monospace',
   },
   default: {
@@ -43,11 +32,5 @@ export const Fonts = Platform.select({
     serif: 'serif',
     rounded: 'normal',
     mono: 'monospace',
-  },
-  web: {
-    sans: "system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif",
-    serif: "Georgia, 'Times New Roman', serif",
-    rounded: "'SF Pro Rounded', 'Hiragino Maru Gothic ProN', Meiryo, 'MS PGothic', sans-serif",
-    mono: "SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace",
   },
 });

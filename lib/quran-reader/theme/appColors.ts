@@ -1,0 +1,23 @@
+/** Palette alignée sur l'app Flutter (barres navy + motif géométrique). */
+export const AppColors = {
+  headerBlue: '#2B5DB6',
+  headerBlueDark: '#234A92',
+  chromeForeground: '#FFFFFF',
+  chromeForegroundMuted: 'rgba(255,255,255,0.85)',
+  pageBackground: '#F2F2F2',
+  sliderGold: '#D4A017',
+  sliderTrack: '#5B7FB8',
+  fabBlue: '#7EB8E8',
+  fahrasBackground: '#F5F0E8',
+  fahrasTabTrack: '#FFFFFF',
+  fahrasTabSelected: '#C5D9F2',
+  fahrasSearchFill: '#FFFFFF',
+  fahrasPageBadge: '#E6E6E6',
+  fahrasDivider: '#D8D8D8',
+  sheetBg: '#FDF8EE',
+  mushafNormalBg: '#2A2A2A',
+  mushafWarmBg: '#3A3228',
+  mushafNightBg: '#0D0D0D',
+  patternStroke: 'rgba(216,228,245,0.28)',
+  chromeDivider: 'rgba(255,255,255,0.2)',
+} as const;

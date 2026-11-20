@@ -2,7 +2,6 @@ import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import React from 'react';
 import { ActivityIndicator, Modal, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { ARABIC_FONT } from '../constants';
 
 interface AudioDownloadModalProps {
   visible: boolean;
@@ -167,7 +166,6 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginTop: 16,
     marginBottom: 8,
-    fontFamily: ARABIC_FONT,
     fontWeight: '600',
   },
   modalSubtitle: {
@@ -175,14 +173,12 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     textAlign: 'center',
     marginBottom: 12,
-    fontFamily: ARABIC_FONT,
     lineHeight: 24,
   },
   modalDescription: {
     fontSize: 14,
     color: 'rgba(255, 255, 255, 0.8)',
     textAlign: 'center',
-    fontFamily: ARABIC_FONT,
     lineHeight: 20,
   },
   modalButtons: {
@@ -220,13 +216,11 @@ const styles = StyleSheet.create({
   buttonText: {
     fontSize: 16,
     color: '#3F5FE8',
-    fontFamily: ARABIC_FONT,
     fontWeight: '600',
   },
   cancelButtonText: {
     fontSize: 14,
     color: 'rgba(255, 255, 255, 0.8)',
-    fontFamily: ARABIC_FONT,
   },
   progressContainer: {
     width: '100%',
@@ -249,7 +243,6 @@ const styles = StyleSheet.create({
   progressText: {
     fontSize: 18,
     color: '#FFFFFF',
-    fontFamily: ARABIC_FONT,
     fontWeight: '600',
     marginBottom: 8,
   },
@@ -266,7 +259,6 @@ const styles = StyleSheet.create({
     color: '#FFC107',
     textAlign: 'center',
     marginTop: 8,
-    fontFamily: ARABIC_FONT,
     lineHeight: 20,
   },
   errorButtons: {

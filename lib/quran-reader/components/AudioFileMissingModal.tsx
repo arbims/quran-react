@@ -2,7 +2,6 @@ import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import React from 'react';
 import { Modal, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { ARABIC_FONT } from '../constants';
 
 interface AudioFileMissingModalProps {
   visible: boolean;
@@ -87,7 +86,6 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginTop: 16,
     marginBottom: 16,
-    fontFamily: ARABIC_FONT,
     fontWeight: '600',
   },
   modalMessage: {
@@ -95,14 +93,12 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     textAlign: 'center',
     marginBottom: 12,
-    fontFamily: ARABIC_FONT,
     lineHeight: 24,
   },
   modalPageNumber: {
     fontSize: 14,
     color: 'rgba(255, 255, 255, 0.8)',
     textAlign: 'center',
-    fontFamily: ARABIC_FONT,
   },
   button: {
     alignItems: 'center',
@@ -117,7 +113,6 @@ const styles = StyleSheet.create({
   buttonText: {
     fontSize: 16,
     color: '#FFFFFF',
-    fontFamily: ARABIC_FONT,
     fontWeight: '500',
   },
 });

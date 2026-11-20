@@ -1,4 +1,5 @@
-import { getQuranPageSource, surahStartPages } from './data';
+import { getQuranPageSource } from './data';
+import { surahStartPages } from './surahStartPages';
 import { QuranPage, Surah } from './types';
 
 // Generate allQuranPages array - une seule entrée par page unique
@@ -26,13 +27,20 @@ export const generateAllQuranPages = (): QuranPage[] => {
     }
   }
   
-  // Créer le tableau final : pages 002 à 604 uniquement (pas de page 001, Al-Fatiha/Al-Baqarah commencent à 002)
+  // Créer le tableau final : pages 002 à 604 uniquement.
+  // `source` est lazy (getter) — comme Flutter AssetImage à la demande.
   const pages: QuranPage[] = [];
   for (let pageNum = 2; pageNum <= 604; pageNum++) {
+    const number = pageNum;
+    const surahs = pageToSurahs[pageNum]
+      ? pageToSurahs[pageNum].sort((a, b) => a - b)
+      : [];
     pages.push({
-      number: pageNum,
-      source: getQuranPageSource(pageNum),
-      surahs: pageToSurahs[pageNum] ? pageToSurahs[pageNum].sort((a, b) => a - b) : []
+      number,
+      surahs,
+      get source() {
+        return getQuranPageSource(number);
+      },
     });
   }
   
@@ -102,3 +110,14 @@ export const getPageSide = (pageNumber: number): 'left' | 'right' => {
   return pageNumber % 2 === 0 ? 'left' : 'right';
 };
 
+/**
+ * Calcule le numéro du hizb (حزب) pour une page donnée
+ * Le Coran est divisé en 60 hizb, chaque hizb correspondant approximativement à 10 pages
+ */
+export const getHizbForPage = (pageNumber: number): number => {
+  // Le Coran commence à la page 2 et se termine à la page 604 (603 pages au total)
+  // Chaque hizb correspond à environ 10 pages
+  // Formule: hizb = ceil((page - 1) / 10), limité entre 1 et 60
+  const hizb = Math.ceil((pageNumber - 1) / 10);
+  return Math.min(Math.max(hizb, 1), 60);
+};

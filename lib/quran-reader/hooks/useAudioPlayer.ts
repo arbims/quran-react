@@ -1,52 +1,234 @@
-import { Asset } from 'expo-asset';
-import { Audio as ExpoAV } from 'expo-av';
-import { useEffect, useRef, useState } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Audio as ExpoAV, AVPlaybackStatus } from 'expo-av';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, AppStateStatus } from 'react-native';
-import { getAudioAsset, hasAudioAsset } from '../utils/audioAssets';
-import {
-  downloadAudioFile,
-  getCachedAudioUri,
-  isAudioFileCached
-} from '../utils/audioDownload';
 
-interface UseAudioPlayerReturn {
+import { catalogSurahs, surahForPage } from '@/data/catalog';
+import {
+  advanceMsFor,
+  loadAyahTimings,
+  type AyahTiming,
+} from '../audio/ayahTimingRepository';
+import { ayahOnPage, firstAyahOnPage } from '../audio/pageAyah';
+import { FIRST_PAGE, LAST_PAGE } from '../constants';
+import {
+  AUDIO_PAGE_MODE_KEY,
+  DEFAULT_RECITER_ID,
+  getReciter,
+  qaloonSurahUrl,
+  RECITER_ID_KEY,
+  type Reciter,
+} from '../reciters';
+import { loadPageLayout } from '../word-data/mushafWordRepository';
+
+export type AudioPlaybackStatus =
+  | 'idle'
+  | 'loading'
+  | 'playing'
+  | 'paused'
+  | 'error';
+
+export const AUDIO_SPEED_OPTIONS = [0.75, 1.0, 1.25, 1.5] as const;
+
+export type UseAudioPlayerOptions = {
+  getCurrentPage: () => number;
+  onHighlightAyah?: (surah: number, ayah: number) => void;
+  onClearHighlight?: () => void;
+  onGoToPage?: (page: number) => void;
+};
+
+export type UseAudioPlayerReturn = {
+  status: AudioPlaybackStatus;
   isPlaying: boolean;
   isLoading: boolean;
+  isActive: boolean;
+  panelVisible: boolean;
   error: string | null;
-  play: (pageNumber: number, onDownloadRequest?: (pageNumber: number) => Promise<boolean>) => Promise<void>;
+  surah: number;
+  ayah: number;
+  progress: number;
+  positionMs: number;
+  ayahStartMs: number;
+  ayahEndMs: number;
+  speed: number;
+  repeatAyah: boolean;
+  pageMode: boolean;
+  reciter: Reciter;
+  playPage: () => Promise<void>;
+  playContinuous: () => Promise<void>;
+  play: () => Promise<void>;
   pause: () => Promise<void>;
   stop: () => Promise<void>;
-  seek: (time: number) => Promise<void>;
-  currentPage: number | null;
-  currentTime: number;
-  duration: number;
-  isLooping: boolean;
-  toggleLoop: () => void;
-  /**
-   * Enregistre un callback appelé quand la lecture d'une page se termine
-   * naturellement (fin de fichier audio, hors arrêt manuel).
-   */
-  setOnFinished: (callback: (pageNumber: number | null) => void) => void;
+  togglePlayPause: () => Promise<void>;
+  seekProgress: (progress: number) => Promise<void>;
+  nextAyah: () => Promise<void>;
+  previousAyah: () => Promise<void>;
+  toggleRepeatAyah: () => void;
+  cycleSpeed: () => Promise<void>;
+  setReciterId: (id: string) => Promise<void>;
+  showPanel: () => void;
+  hidePanel: () => void;
+};
+
+/** Tolérance : si on est déjà près du début suivant, pas de seek (wasl). */
+const SEEK_EPS_MS = 120;
+
+/**
+ * Basmala « بسم الله الرحمن الرحيم » avant le 1er verset :
+ * — sourate 1 : la basmala EST le verset 1
+ * — sourate 9 (التوبة) : pas de basmala
+ * — les autres : présente dans le MP3 avant le timing de l'ayah 1
+ */
+function surahHasLeadingBasmala(surah: number): boolean {
+  return surah !== 1 && surah !== 9;
 }
 
-export const useAudioPlayer = (): UseAudioPlayerReturn => {
-  const [isPlaying, setIsPlaying] = useState(false);
-  const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [currentPage, setCurrentPage] = useState<number | null>(null);
-  const [currentTime, setCurrentTime] = useState(0);
-  const [duration, setDuration] = useState(0);
-  const [isLooping, setIsLooping] = useState(false);
-  
-  const soundRef = useRef<ExpoAV.Sound | null>(null);
-  const onDownloadRequestRef = useRef<((pageNumber: number) => Promise<boolean>) | undefined>(undefined);
-  const isLoopingRef = useRef(false);
-  const currentPageRef = useRef<number | null>(null);
-  const onFinishedCallbackRef = useRef<((pageNumber: number | null) => void) | null>(null);
+/** Seuil : silence/intro négligeable vs vraie basmala dans le fichier. */
+const BASMALA_GAP_MS = 500;
 
-  // Configurer la lecture en arrière-plan au démarrage
+function surahMeta(id: number) {
+  return catalogSurahs.find((s) => s.id === id) ?? catalogSurahs[0];
+}
+
+function nextAyahPosition(
+  surah: number,
+  ayah: number
+): { surah: number; ayah: number } | null {
+  const meta = surahMeta(surah);
+  if (ayah < meta.ayahCount) return { surah, ayah: ayah + 1 };
+  if (surah < 114) return { surah: surah + 1, ayah: 1 };
+  return null;
+}
+
+function previousAyahPosition(
+  surah: number,
+  ayah: number
+): { surah: number; ayah: number } | null {
+  if (ayah > 1) return { surah, ayah: ayah - 1 };
+  if (surah > 1) {
+    const prev = surahMeta(surah - 1);
+    return { surah: surah - 1, ayah: prev.ayahCount };
+  }
+  return null;
+}
+
+function timingFor(timings: AyahTiming[], ayah: number): AyahTiming | undefined {
+  return timings.find((t) => t.ayah === ayah);
+}
+
+function windowForAyah(
+  timings: AyahTiming[],
+  surah: number,
+  ayah: number,
+  durationMs: number
+): { start: number; end: number; advanceAt: number } {
+  const t = timingFor(timings, ayah);
+  if (t) {
+    const includeBasmala =
+      ayah === 1 &&
+      surahHasLeadingBasmala(surah) &&
+      t.start > BASMALA_GAP_MS;
+    return {
+      start: includeBasmala ? 0 : t.start,
+      end: t.end,
+      advanceAt: advanceMsFor(t, t.end),
+    };
+  }
+  if (durationMs <= 0 || timings.length === 0) {
+    return { start: 0, end: durationMs, advanceAt: durationMs };
+  }
+  const first = timings[0];
+  const last = timings[timings.length - 1];
+  const includeBasmala =
+    ayah === 1 &&
+    surahHasLeadingBasmala(surah) &&
+    first.start > BASMALA_GAP_MS;
+  return {
+    start: includeBasmala ? 0 : first.start,
+    end: last.end,
+    advanceAt: advanceMsFor(last, last.end),
+  };
+}
+
+export function useAudioPlayer(
+  options: UseAudioPlayerOptions
+): UseAudioPlayerReturn {
+  const { getCurrentPage, onHighlightAyah, onClearHighlight, onGoToPage } =
+    options;
+
+  const [status, setStatus] = useState<AudioPlaybackStatus>('idle');
+  const [panelVisible, setPanelVisible] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [surah, setSurah] = useState(1);
+  const [ayah, setAyah] = useState(1);
+  const [positionMs, setPositionMs] = useState(0);
+  const [durationMs, setDurationMs] = useState(0);
+  const [ayahStartMs, setAyahStartMs] = useState(0);
+  const [ayahEndMs, setAyahEndMs] = useState(0);
+  const [speed, setSpeed] = useState(1);
+  const [repeatAyah, setRepeatAyah] = useState(false);
+  const [pageMode, setPageMode] = useState(true);
+  const [reciterId, setReciterIdState] = useState(DEFAULT_RECITER_ID);
+
+  const soundRef = useRef<ExpoAV.Sound | null>(null);
+  const timingsRef = useRef<AyahTiming[]>([]);
+  const loadedSurahRef = useRef<number | null>(null);
+  const loadedReciterRef = useRef<string | null>(null);
+  const handlingBoundaryRef = useRef(false);
+  const loadGenRef = useRef(0);
+
+  const statusRef = useRef(status);
+  const surahRef = useRef(surah);
+  const ayahRef = useRef(ayah);
+  const ayahStartRef = useRef(ayahStartMs);
+  const ayahEndRef = useRef(ayahEndMs);
+  const ayahAdvanceRef = useRef(0);
+  const speedRef = useRef(speed);
+  const repeatRef = useRef(repeatAyah);
+  const pageModeRef = useRef(pageMode);
+  const panelRef = useRef(panelVisible);
+  const reciterIdRef = useRef(reciterId);
+  const durationRef = useRef(durationMs);
+
+  const optsRef = useRef(options);
+  optsRef.current = options;
+
   useEffect(() => {
-    const configureAudioMode = async () => {
+    statusRef.current = status;
+  }, [status]);
+  useEffect(() => {
+    surahRef.current = surah;
+  }, [surah]);
+  useEffect(() => {
+    ayahRef.current = ayah;
+  }, [ayah]);
+  useEffect(() => {
+    ayahStartRef.current = ayahStartMs;
+  }, [ayahStartMs]);
+  useEffect(() => {
+    ayahEndRef.current = ayahEndMs;
+  }, [ayahEndMs]);
+  useEffect(() => {
+    speedRef.current = speed;
+  }, [speed]);
+  useEffect(() => {
+    repeatRef.current = repeatAyah;
+  }, [repeatAyah]);
+  useEffect(() => {
+    pageModeRef.current = pageMode;
+  }, [pageMode]);
+  useEffect(() => {
+    panelRef.current = panelVisible;
+  }, [panelVisible]);
+  useEffect(() => {
+    reciterIdRef.current = reciterId;
+  }, [reciterId]);
+  useEffect(() => {
+    durationRef.current = durationMs;
+  }, [durationMs]);
+
+  useEffect(() => {
+    (async () => {
       try {
         await ExpoAV.setAudioModeAsync({
           playsInSilentModeIOS: true,
@@ -54,481 +236,529 @@ export const useAudioPlayer = (): UseAudioPlayerReturn => {
           shouldDuckAndroid: false,
           playThroughEarpieceAndroid: false,
         });
-        console.log('✅ Mode audio configuré pour la lecture en arrière-plan avec contrôles système');
-      } catch (err) {
-        console.warn('⚠️ Erreur lors de la configuration du mode audio:', err);
+        const [savedReciter, savedPageMode] = await Promise.all([
+          AsyncStorage.getItem(RECITER_ID_KEY),
+          AsyncStorage.getItem(AUDIO_PAGE_MODE_KEY),
+        ]);
+        if (savedReciter) setReciterIdState(savedReciter);
+        if (savedPageMode != null) setPageMode(savedPageMode === '1');
+      } catch {
+        // ignore
       }
-    };
-    configureAudioMode();
+    })();
   }, []);
 
-  // Synchroniser l'état quand l'app revient au premier plan
   useEffect(() => {
-    const subscription = AppState.addEventListener('change', async (nextAppState: AppStateStatus) => {
-      if (nextAppState === 'active' && soundRef.current) {
+    const sub = AppState.addEventListener(
+      'change',
+      async (next: AppStateStatus) => {
+        if (next !== 'active' || !soundRef.current) return;
         try {
-          // Attendre que le statut se stabilise
-          await new Promise(resolve => setTimeout(resolve, 300));
-          
-          const status = await soundRef.current.getStatusAsync();
-          if (status.isLoaded) {
-            // Synchroniser la position
-            if (status.positionMillis !== undefined && status.positionMillis >= 0) {
-              const currentTimeValue = status.positionMillis / 1000;
-              setCurrentTime(currentTimeValue);
-              console.log('✅ Position synchronisée au retour au premier plan:', currentTimeValue.toFixed(2), 's');
-            }
-            
-            // Synchroniser l'état de lecture
-            if (status.isPlaying !== undefined) {
-              setIsPlaying(status.isPlaying);
-              console.log('✅ État de lecture synchronisé:', status.isPlaying ? 'play' : 'pause');
-            }
-            
-            // Synchroniser la durée
-            if (status.durationMillis !== undefined && status.durationMillis > 0) {
-              const durationSeconds = status.durationMillis / 1000;
-              setDuration(durationSeconds);
-            }
+          await new Promise((r) => setTimeout(r, 200));
+          const st = await soundRef.current.getStatusAsync();
+          if (!st.isLoaded) return;
+          if (st.positionMillis != null) setPositionMs(st.positionMillis);
+          if (st.isPlaying) setStatus('playing');
+          else if (statusRef.current === 'playing') setStatus('paused');
+          if (st.durationMillis != null && st.durationMillis > 0) {
+            setDurationMs(st.durationMillis);
           }
-        } catch (err) {
-          console.warn('⚠️ Erreur lors de la synchronisation au retour au premier plan:', err);
+        } catch {
+          // ignore
         }
       }
-    });
-
-    return () => {
-      subscription.remove();
-    };
+    );
+    return () => sub.remove();
   }, []);
 
-  // Configurer le listener de statut pour mettre à jour l'état en temps réel
-  useEffect(() => {
-    if (!soundRef.current) return;
-
-    const statusUpdateHandler = (status: ExpoAV.AVPlaybackStatus) => {
-      if (status.isLoaded) {
-        // Synchroniser la position
-        if (status.positionMillis !== undefined && status.positionMillis >= 0) {
-          setCurrentTime(status.positionMillis / 1000);
-        }
-        
-        // Synchroniser l'état de lecture (source de vérité)
-        if (status.isPlaying !== undefined && status.isPlaying !== null) {
-          setIsPlaying(status.isPlaying);
-        }
-        
-        // Synchroniser la durée
-        if (status.durationMillis !== undefined && status.durationMillis > 0) {
-          setDuration(status.durationMillis / 1000);
-        }
-        
-        // Gérer les erreurs
-        if (status.error) {
-          console.error('❌ Erreur de lecture:', status.error);
-          setError(status.error);
-          setIsPlaying(false);
-          setIsLoading(false);
-        }
-        
-        // Gérer la fin de lecture
-        if (status.didJustFinish) {
-          console.log('🏁 Audio terminé');
-          const finishedPage = currentPageRef.current;
-          if (isLoopingRef.current && currentPageRef.current !== null) {
-            // Relancer en boucle
-            console.log('🔁 Relance en boucle pour la page', currentPageRef.current);
-            setTimeout(async () => {
-              try {
-                if (soundRef.current) {
-                  await soundRef.current.replayAsync();
-                  console.log('✅ Lecture en boucle relancée');
-                }
-              } catch (reloadErr) {
-                console.error('❌ Erreur lors de la relance en boucle:', reloadErr);
-                setIsPlaying(false);
-                setIsLoading(false);
-              }
-            }, 200);
-          } else {
-            // Fin normale, arrêter
-            setIsPlaying(false);
-            setIsLoading(false);
-            setCurrentTime(0);
-            setCurrentPage(null);
-            if (onFinishedCallbackRef.current) {
-              onFinishedCallbackRef.current(finishedPage ?? null);
-            }
-          }
-        }
-      } else if (status.error) {
-        console.error('❌ Erreur de chargement:', status.error);
-        setError(status.error);
-        setIsPlaying(false);
-        setIsLoading(false);
-      }
-    };
-
-    soundRef.current.setOnPlaybackStatusUpdate(statusUpdateHandler);
-
-    return () => {
-      if (soundRef.current) {
-        soundRef.current.setOnPlaybackStatusUpdate(null);
-      }
-    };
-  }, []);
-
-  // Nettoyer le sound quand le composant est démonté
   useEffect(() => {
     return () => {
-      if (soundRef.current) {
-        soundRef.current.unloadAsync().catch((err) => {
-          console.warn('⚠️ Erreur lors du déchargement du sound:', err);
-        });
-        soundRef.current = null;
-      }
+      soundRef.current?.unloadAsync().catch(() => undefined);
+      soundRef.current = null;
     };
   }, []);
 
-  // Mettre à jour les refs
-  useEffect(() => {
-    isLoopingRef.current = isLooping;
-  }, [isLooping]);
+  const highlight = useCallback((s: number, a: number) => {
+    optsRef.current.onHighlightAyah?.(s, a);
+  }, []);
 
-  useEffect(() => {
-    currentPageRef.current = currentPage;
-  }, [currentPage]);
+  const ensurePageShowsAyah = useCallback(async (s: number, a: number) => {
+    const currentPage = optsRef.current.getCurrentPage();
+    const currentLayout = await loadPageLayout(currentPage);
+    if (ayahOnPage(currentLayout, s, a)) return;
 
-  const setOnFinished = (callback: (pageNumber: number | null) => void) => {
-    onFinishedCallbackRef.current = callback;
-  };
-
-  const getAudioFileUri = async (pageNumber: number, onDownloadRequest?: (pageNumber: number) => Promise<boolean>): Promise<string> => {
-    const formattedPage = pageNumber.toString().padStart(3, '0');
-    
-    // Essayer d'abord avec expo-asset
-    if (hasAudioAsset(pageNumber)) {
-      try {
-        const assetModule = getAudioAsset(pageNumber);
-        if (assetModule) {
-          const asset = Asset.fromModule(assetModule);
-          
-          if (!asset.downloaded) {
-            console.log('📥 Téléchargement de l\'asset audio...');
-            await asset.downloadAsync();
-          }
-          
-          if (asset.localUri) {
-            console.log('✅ URI local de l\'asset:', asset.localUri);
-            return asset.localUri;
-          } else if (asset.uri) {
-            console.log('✅ URI de l\'asset:', asset.uri);
-            return asset.uri;
-          }
-        }
-      } catch (err: any) {
-        console.error('❌ Erreur avec expo-asset:', err);
+    for (
+      let p = currentPage;
+      p <= LAST_PAGE && p <= currentPage + 3;
+      p++
+    ) {
+      const layout = await loadPageLayout(p);
+      if (ayahOnPage(layout, s, a)) {
+        optsRef.current.onGoToPage?.(p);
+        return;
       }
     }
-    
-    // Vérifier si le fichier est en cache
-    const isCached = await isAudioFileCached(pageNumber);
-    if (isCached) {
-      const cachedUri = getCachedAudioUri(pageNumber);
-      console.log('✅ Fichier audio trouvé en cache:', cachedUri);
-      return cachedUri;
-    }
-    
-    // Si le fichier n'est pas en cache, demander le téléchargement
-    if (onDownloadRequest) {
-      const shouldDownload = await onDownloadRequest(pageNumber);
-      if (!shouldDownload) {
-        throw new Error('Le téléchargement du fichier ZIP est requis pour lire les fichiers audio.');
+    for (
+      let p = currentPage - 1;
+      p >= FIRST_PAGE && p >= currentPage - 3;
+      p--
+    ) {
+      const layout = await loadPageLayout(p);
+      if (ayahOnPage(layout, s, a)) {
+        optsRef.current.onGoToPage?.(p);
+        return;
       }
     }
-    
-    // Télécharger le ZIP et extraire les fichiers
+  }, []);
+
+  const seekToAyahState = useCallback(
+    async (s: number, a: number) => {
+      const meta = surahMeta(s);
+      const clamped = Math.max(1, Math.min(a, meta.ayahCount));
+      setSurah(s);
+      setAyah(clamped);
+      surahRef.current = s;
+      ayahRef.current = clamped;
+      highlight(s, clamped);
+    },
+    [highlight]
+  );
+
+  const publishWindow = useCallback((ayahNum: number) => {
+    const window = windowForAyah(
+      timingsRef.current,
+      surahRef.current,
+      ayahNum,
+      durationRef.current
+    );
+    setAyahStartMs(window.start);
+    setAyahEndMs(window.end);
+    ayahStartRef.current = window.start;
+    ayahEndRef.current = window.end;
+    ayahAdvanceRef.current = window.advanceAt;
+    return window;
+  }, []);
+
+  const softSeekIfNeeded = useCallback(async (targetMs: number) => {
+    const sound = soundRef.current;
+    if (!sound) return;
     try {
-      console.log('📥 Téléchargement et extraction du fichier ZIP...');
-      const downloadedUri = await downloadAudioFile(pageNumber);
-      console.log('✅ Fichier audio téléchargé et mis en cache:', downloadedUri);
-      
-      const fileExists = await isAudioFileCached(pageNumber);
-      if (!fileExists) {
-        throw new Error(`لا يوجد ملف صوتي متاح لهذه الصفحة (${formattedPage}.mp3)`);
-      }
-      
-      return downloadedUri;
-    } catch (downloadErr: any) {
-      console.error('❌ Erreur lors du téléchargement du ZIP:', downloadErr);
-      throw downloadErr;
+      const st = await sound.getStatusAsync();
+      if (!st.isLoaded) return;
+      const pos = st.positionMillis ?? 0;
+      if (Math.abs(pos - targetMs) <= SEEK_EPS_MS) return;
+      await sound.setPositionAsync(targetMs);
+    } catch {
+      // ignore
     }
-  };
+  }, []);
 
-  const play = async (pageNumber: number, onDownloadRequest?: (pageNumber: number) => Promise<boolean>) => {
-    try {
-      setError(null);
-      
-      if (onDownloadRequest) {
-        onDownloadRequestRef.current = onDownloadRequest;
-      }
-
-      // Si l'audio est déjà chargé pour cette page, reprendre la lecture
-      if (soundRef.current && currentPage === pageNumber) {
-        const status = await soundRef.current.getStatusAsync();
-        if (status.isLoaded) {
-          if (status.isPlaying) {
-            console.log('ℹ️ Audio déjà en cours de lecture pour cette page');
-            return;
-          }
-          
-          // Reprendre la lecture
-          console.log('▶️ Reprise de la lecture');
-          setIsLoading(true);
-          try {
-            await soundRef.current.playAsync();
-            setIsPlaying(true);
-            setIsLoading(false);
-            return;
-          } catch (playErr: any) {
-            console.warn('⚠️ Erreur lors de la reprise, recréation du sound:', playErr);
-            // Continuer avec la création d'un nouveau sound
-          }
-        }
-      }
-
-      setIsLoading(true);
-
-      // Arrêter l'audio précédent si c'est une autre page
-      if (soundRef.current && currentPage !== pageNumber) {
-        console.log('⏹️ Arrêt de l\'audio précédent (autre page)');
-        try {
-          await soundRef.current.unloadAsync();
-          soundRef.current = null;
-        } catch (err: any) {
-          console.warn('⚠️ Erreur lors de l\'arrêt de l\'audio précédent:', err);
-        }
-      }
-
-      // Obtenir le chemin du fichier audio
-      const audioUri = await getAudioFileUri(pageNumber, onDownloadRequest);
-      console.log('🎵 URI audio:', audioUri);
-
-      // Si c'est la même source et que le sound existe, reprendre
-      if (soundRef.current && currentPage === pageNumber) {
-        const status = await soundRef.current.getStatusAsync();
-        if (status.isLoaded) {
-          try {
-            await soundRef.current.playAsync();
-            setIsPlaying(true);
-            setIsLoading(false);
-            return;
-          } catch (playErr: any) {
-            console.warn('⚠️ Erreur lors de la reprise, recréation du sound:', playErr);
-          }
-        }
-      }
-
-      // Configurer le mode audio
-      await ExpoAV.setAudioModeAsync({
-        playsInSilentModeIOS: true,
-        staysActiveInBackground: true,
-        shouldDuckAndroid: false,
-        playThroughEarpieceAndroid: false,
-      });
-
-      // Créer un nouveau sound expo-av
-      console.log('🎵 Création du player expo-av...');
-      
-      const { sound } = await ExpoAV.Sound.createAsync(
-        { uri: audioUri },
-        {
-          shouldPlay: true,
-          isLooping: isLoopingRef.current,
-          isMuted: false,
-          volume: 1.0,
-        }
-      );
-
-      // Configurer le listener de statut
-      sound.setOnPlaybackStatusUpdate((status) => {
-        if (status.isLoaded) {
-          if (status.positionMillis !== undefined && status.positionMillis >= 0) {
-            setCurrentTime(status.positionMillis / 1000);
-          }
-          if (status.isPlaying !== undefined && status.isPlaying !== null) {
-            setIsPlaying(status.isPlaying);
-          }
-          if (status.durationMillis !== undefined && status.durationMillis > 0) {
-            setDuration(status.durationMillis / 1000);
-          }
-          if (status.error) {
-            console.error('❌ Erreur de lecture:', status.error);
-            setError(status.error);
-            setIsPlaying(false);
-            setIsLoading(false);
-          }
-          if (status.didJustFinish) {
-            console.log('🏁 Audio terminé');
-            const finishedPage = currentPageRef.current;
-            if (isLoopingRef.current && currentPageRef.current !== null) {
-              console.log('🔁 Relance en boucle pour la page', currentPageRef.current);
-              setTimeout(async () => {
-                try {
-                  await sound.replayAsync();
-                  console.log('✅ Lecture en boucle relancée');
-                } catch (reloadErr) {
-                  console.error('❌ Erreur lors de la relance en boucle:', reloadErr);
-                  setIsPlaying(false);
-                  setIsLoading(false);
-                }
-              }, 200);
-            } else {
-              setIsPlaying(false);
-              setIsLoading(false);
-              setCurrentTime(0);
-              if (onFinishedCallbackRef.current) {
-                onFinishedCallbackRef.current(finishedPage ?? null);
-              }
-            }
-          }
-        } else if (status.error) {
-          console.error('❌ Erreur de chargement:', status.error);
-          setError(status.error);
-          setIsPlaying(false);
-          setIsLoading(false);
-        }
-      });
-
-      soundRef.current = sound;
-      setCurrentPage(pageNumber);
-      setIsPlaying(true);
-      setIsLoading(false);
-
-      // Récupérer la durée initiale
-      const status = await sound.getStatusAsync();
-      if (status.isLoaded && status.durationMillis) {
-        const durationSeconds = status.durationMillis / 1000;
-        if (durationSeconds > 0) {
-          setDuration(durationSeconds);
-          console.log('✅ Durée récupérée:', durationSeconds.toFixed(2), 's');
-        }
-      }
-
-      console.log('✅ Lecture démarrée avec succès');
-    } catch (err: any) {
-      console.error('❌ Erreur lors de la lecture:', err);
-      setIsLoading(false);
-      setIsPlaying(false);
-      throw err;
+  const ensureSurahLoaded = useCallback(async (s: number) => {
+    const reciter = getReciter(reciterIdRef.current);
+    const sameSurah = loadedSurahRef.current === s;
+    const sameReciter = loadedReciterRef.current === reciter.id;
+    if (sameSurah && sameReciter && soundRef.current && timingsRef.current.length > 0) {
+      return;
     }
-  };
 
-  const pause = async () => {
-    try {
-      if (soundRef.current) {
-        console.log('⏸️ Mise en pause de l\'audio');
-        await soundRef.current.pauseAsync();
-        setIsPlaying(false);
-        setIsLoading(false);
-      } else {
-        console.warn('⚠️ Impossible de mettre en pause: sound non disponible');
-        setIsPlaying(false);
-        setIsLoading(false);
-      }
-    } catch (err: any) {
-      console.error('❌ Erreur lors de la pause:', err);
-      setError(err.message || 'Erreur lors de la pause');
-      setIsPlaying(false);
-      setIsLoading(false);
-    }
-  };
+    const gen = ++loadGenRef.current;
+    const url = qaloonSurahUrl(reciter.server, s);
 
-  const stop = async () => {
-    try {
-      console.log('⏹️ Arrêt de l\'audio');
-      
-      if (soundRef.current) {
-        try {
-          await soundRef.current.unloadAsync();
-          soundRef.current = null;
-        } catch (unloadErr: any) {
-          console.warn('⚠️ Erreur lors du déchargement du sound:', unloadErr);
-        }
-      }
-      
-      setIsPlaying(false);
-      setCurrentPage(null);
-      setIsLoading(false);
-      setCurrentTime(0);
-      setDuration(0);
-      
-      console.log('✅ Audio arrêté et état réinitialisé');
-    } catch (err: any) {
-      console.error('❌ Erreur lors de l\'arrêt:', err);
-      setIsPlaying(false);
-      setCurrentPage(null);
-      setIsLoading(false);
-      setCurrentTime(0);
-      setDuration(0);
-      if (soundRef.current) {
-        try {
-          await soundRef.current.unloadAsync();
-          soundRef.current = null;
-        } catch (unloadErr) {
-          // Ignorer
-        }
-      }
-    }
-  };
-
-  const seek = async (time: number) => {
-    try {
-      if (duration > 0 && soundRef.current) {
-        const seekTime = Math.max(0, Math.min(time, duration));
-        console.log('⏩ Navigation vers:', seekTime, 'sur', duration);
-        
-        const seekTimeMillis = seekTime * 1000;
-        await soundRef.current.setPositionAsync(seekTimeMillis);
-        setCurrentTime(seekTime);
-        console.log('✅ Seek réussi');
-      } else {
-        console.warn('⚠️ Impossible de naviguer: durée non chargée ou sound non disponible');
-      }
-    } catch (err: any) {
-      console.error('❌ Erreur lors de la navigation:', err);
-    }
-  };
-
-  const toggleLoop = async () => {
-    const newValue = !isLooping;
-    setIsLooping(newValue);
-    isLoopingRef.current = newValue;
-    console.log('🔁 Boucle', newValue ? 'activée' : 'désactivée');
-    
     if (soundRef.current) {
       try {
-        await soundRef.current.setIsLoopingAsync(newValue);
-        console.log('✅ Boucle mise à jour sur le Sound');
-      } catch (err) {
-        console.warn('⚠️ Erreur lors de la mise à jour de la boucle:', err);
+        await soundRef.current.unloadAsync();
+      } catch {
+        // ignore
+      }
+      soundRef.current = null;
+    }
+
+    await ExpoAV.setAudioModeAsync({
+      playsInSilentModeIOS: true,
+      staysActiveInBackground: true,
+      shouldDuckAndroid: false,
+      playThroughEarpieceAndroid: false,
+    });
+
+    // downloadFirst=false : stream immédiat — évite le blocage au démarrage.
+    const { sound } = await ExpoAV.Sound.createAsync(
+      { uri: url },
+      {
+        shouldPlay: false,
+        volume: 1.0,
+        rate: speedRef.current,
+        shouldCorrectPitch: true,
+        progressUpdateIntervalMillis: 50,
+      },
+      undefined,
+      false
+    );
+
+    if (gen !== loadGenRef.current) {
+      await sound.unloadAsync().catch(() => undefined);
+      return;
+    }
+
+    soundRef.current = sound;
+
+    const st = await sound.getStatusAsync();
+    if (st.isLoaded && st.durationMillis) {
+      setDurationMs(st.durationMillis);
+      durationRef.current = st.durationMillis;
+    }
+
+    timingsRef.current = await loadAyahTimings(reciter, s);
+    loadedSurahRef.current = s;
+    loadedReciterRef.current = reciter.id;
+
+    sound.setOnPlaybackStatusUpdate((playback: AVPlaybackStatus) => {
+      if (!playback.isLoaded) {
+        if ('error' in playback && playback.error) {
+          setError(String(playback.error));
+          setStatus('error');
+        }
+        return;
+      }
+
+      if (playback.positionMillis != null) {
+        setPositionMs(playback.positionMillis);
+      }
+      if (playback.durationMillis != null && playback.durationMillis > 0) {
+        setDurationMs(playback.durationMillis);
+        durationRef.current = playback.durationMillis;
+      }
+
+      if (
+        playback.isPlaying &&
+        statusRef.current !== 'playing' &&
+        !handlingBoundaryRef.current
+      ) {
+        setStatus('playing');
+      }
+
+      // Enchaînement wasl : avancer le surlignage SANS seek dans le même MP3.
+      if (
+        playback.isPlaying &&
+        !handlingBoundaryRef.current &&
+        statusRef.current === 'playing'
+      ) {
+        const advanceAt = ayahAdvanceRef.current;
+        if (advanceAt > 0 && (playback.positionMillis ?? 0) >= advanceAt) {
+          handlingBoundaryRef.current = true;
+          void onAyahBoundaryReachedRef.current();
+        }
+      }
+
+      if (playback.didJustFinish && !handlingBoundaryRef.current) {
+        void onSurahCompletedRef.current();
+      }
+    });
+  }, []);
+
+  const playInternal = useCallback(async () => {
+    setError(null);
+    setStatus('loading');
+    setPanelVisible(true);
+    try {
+      await ensureSurahLoaded(surahRef.current);
+      const window = publishWindow(ayahRef.current);
+      setPositionMs(window.start);
+      const sound = soundRef.current;
+      if (!sound) throw new Error('مشغّل الصوت غير جاهز');
+      await softSeekIfNeeded(window.start);
+      await sound.setRateAsync(speedRef.current, true);
+      highlight(surahRef.current, ayahRef.current);
+      await sound.playAsync();
+      setStatus('playing');
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : 'فشل تشغيل الملف الصوتي';
+      setError(message);
+      setStatus('error');
+      throw err;
+    }
+  }, [ensureSurahLoaded, publishWindow, highlight, softSeekIfNeeded]);
+
+  const onAyahBoundaryReached = useCallback(async () => {
+    try {
+      const sound = soundRef.current;
+      if (repeatRef.current) {
+        await softSeekIfNeeded(ayahStartRef.current);
+        return;
+      }
+
+      const next = nextAyahPosition(surahRef.current, ayahRef.current);
+      if (!next) {
+        await stopInternalRef.current();
+        return;
+      }
+
+      if (pageModeRef.current) {
+        const page = optsRef.current.getCurrentPage();
+        const layout = await loadPageLayout(page);
+        if (!ayahOnPage(layout, next.surah, next.ayah)) {
+          await sound?.pauseAsync();
+          setStatus('paused');
+          return;
+        }
+      }
+
+      const sameSurah = next.surah === surahRef.current;
+      await seekToAyahState(next.surah, next.ayah);
+      // Ne pas bloquer l'audio sur le chargement de page.
+      void ensurePageShowsAyah(next.surah, next.ayah);
+
+      if (sameSurah && timingsRef.current.length > 0 && sound) {
+        // Fichier sourate continu : fenêtre suivante SANS seek
+        // (la liaison / wasl est déjà dans le MP3).
+        publishWindow(next.ayah);
+        if (statusRef.current !== 'playing') {
+          await sound.playAsync();
+          setStatus('playing');
+        }
+      } else {
+        await playInternal();
+      }
+    } finally {
+      handlingBoundaryRef.current = false;
+    }
+  }, [
+    seekToAyahState,
+    ensurePageShowsAyah,
+    publishWindow,
+    playInternal,
+    softSeekIfNeeded,
+  ]);
+
+  const onSurahCompleted = useCallback(async () => {
+    if (handlingBoundaryRef.current) return;
+    if (repeatRef.current) {
+      await playInternal();
+      return;
+    }
+    const next = nextAyahPosition(surahRef.current, ayahRef.current);
+    if (!next) {
+      await stopInternalRef.current();
+      return;
+    }
+    if (pageModeRef.current) {
+      const page = optsRef.current.getCurrentPage();
+      const layout = await loadPageLayout(page);
+      if (!ayahOnPage(layout, next.surah, next.ayah)) {
+        setStatus('paused');
+        return;
       }
     }
-  };
+    await seekToAyahState(next.surah, next.ayah);
+    void ensurePageShowsAyah(next.surah, next.ayah);
+    await playInternal();
+  }, [playInternal, seekToAyahState, ensurePageShowsAyah]);
+
+  const stopInternal = useCallback(async () => {
+    loadGenRef.current += 1;
+    try {
+      if (soundRef.current) {
+        await soundRef.current.unloadAsync();
+        soundRef.current = null;
+      }
+    } catch {
+      // ignore
+    }
+    loadedSurahRef.current = null;
+    loadedReciterRef.current = null;
+    timingsRef.current = [];
+    setStatus('idle');
+    setPositionMs(0);
+    setDurationMs(0);
+    setAyahStartMs(0);
+    setAyahEndMs(0);
+    ayahAdvanceRef.current = 0;
+    setPanelVisible(false);
+    optsRef.current.onClearHighlight?.();
+  }, []);
+
+  const onAyahBoundaryReachedRef = useRef(onAyahBoundaryReached);
+  onAyahBoundaryReachedRef.current = onAyahBoundaryReached;
+  const onSurahCompletedRef = useRef(onSurahCompleted);
+  onSurahCompletedRef.current = onSurahCompleted;
+  const stopInternalRef = useRef(stopInternal);
+  stopInternalRef.current = stopInternal;
+
+  const syncWithPage = useCallback(async (page: number) => {
+    if (
+      statusRef.current === 'playing' ||
+      statusRef.current === 'paused' ||
+      statusRef.current === 'loading'
+    ) {
+      return;
+    }
+    const s = surahForPage(page);
+    if (s.id !== surahRef.current) {
+      setSurah(s.id);
+      setAyah(1);
+      surahRef.current = s.id;
+      ayahRef.current = 1;
+    }
+  }, []);
+
+  const playPage = useCallback(async () => {
+    setPageMode(true);
+    pageModeRef.current = true;
+    await AsyncStorage.setItem(AUDIO_PAGE_MODE_KEY, '1');
+    const page = getCurrentPage();
+    const layout = await loadPageLayout(page);
+    const first = firstAyahOnPage(layout);
+    if (first) {
+      await seekToAyahState(first.surah, first.ayah);
+    } else {
+      await syncWithPage(page);
+    }
+    setPanelVisible(true);
+    await playInternal();
+  }, [getCurrentPage, seekToAyahState, syncWithPage, playInternal]);
+
+  const playContinuous = useCallback(async () => {
+    setPageMode(false);
+    pageModeRef.current = false;
+    await AsyncStorage.setItem(AUDIO_PAGE_MODE_KEY, '0');
+    const page = getCurrentPage();
+    const layout = await loadPageLayout(page);
+    const onPage = ayahOnPage(layout, surahRef.current, ayahRef.current);
+    if (!onPage) {
+      const first = firstAyahOnPage(layout);
+      if (first) {
+        await seekToAyahState(first.surah, first.ayah);
+      } else {
+        await syncWithPage(page);
+      }
+    } else {
+      highlight(surahRef.current, ayahRef.current);
+    }
+    setPanelVisible(true);
+    await playInternal();
+  }, [getCurrentPage, seekToAyahState, syncWithPage, highlight, playInternal]);
+
+  const pause = useCallback(async () => {
+    try {
+      await soundRef.current?.pauseAsync();
+    } catch {
+      // ignore
+    }
+    setStatus('paused');
+  }, []);
+
+  const stop = useCallback(async () => {
+    await stopInternal();
+  }, [stopInternal]);
+
+  const togglePlayPause = useCallback(async () => {
+    if (statusRef.current === 'playing') {
+      await pause();
+    } else {
+      setPanelVisible(true);
+      await playInternal();
+    }
+  }, [pause, playInternal]);
+
+  const seekProgress = useCallback(async (progress: number) => {
+    const span = ayahEndRef.current - ayahStartRef.current;
+    if (span <= 0 || !soundRef.current) return;
+    const clamped = Math.max(0, Math.min(1, progress));
+    const target = ayahStartRef.current + span * clamped;
+    await soundRef.current.setPositionAsync(target);
+    setPositionMs(target);
+  }, []);
+
+  const nextAyah = useCallback(async () => {
+    const next = nextAyahPosition(surahRef.current, ayahRef.current);
+    if (!next) return;
+    const wasPlaying = statusRef.current === 'playing';
+    await seekToAyahState(next.surah, next.ayah);
+    void ensurePageShowsAyah(next.surah, next.ayah);
+    if (wasPlaying || panelRef.current) {
+      await playInternal();
+    }
+  }, [seekToAyahState, ensurePageShowsAyah, playInternal]);
+
+  const previousAyah = useCallback(async () => {
+    const prev = previousAyahPosition(surahRef.current, ayahRef.current);
+    if (!prev) return;
+    const wasPlaying = statusRef.current === 'playing';
+    await seekToAyahState(prev.surah, prev.ayah);
+    void ensurePageShowsAyah(prev.surah, prev.ayah);
+    if (wasPlaying || panelRef.current) {
+      await playInternal();
+    }
+  }, [seekToAyahState, ensurePageShowsAyah, playInternal]);
+
+  const toggleRepeatAyah = useCallback(() => {
+    setRepeatAyah((v) => !v);
+  }, []);
+
+  const cycleSpeed = useCallback(async () => {
+    const current = speedRef.current;
+    const idx = AUDIO_SPEED_OPTIONS.findIndex((s) => Math.abs(s - current) < 0.01);
+    const next =
+      AUDIO_SPEED_OPTIONS[(idx + 1) % AUDIO_SPEED_OPTIONS.length] ?? 1;
+    setSpeed(next);
+    speedRef.current = next;
+    try {
+      await soundRef.current?.setRateAsync(next, true);
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const setReciterId = useCallback(async (id: string) => {
+    setReciterIdState(id);
+    reciterIdRef.current = id;
+    await AsyncStorage.setItem(RECITER_ID_KEY, id);
+    loadedSurahRef.current = null;
+    loadedReciterRef.current = null;
+    timingsRef.current = [];
+  }, []);
+
+  const span = ayahEndMs - ayahStartMs;
+  const progress =
+    span > 0
+      ? Math.max(0, Math.min(1, (positionMs - ayahStartMs) / span))
+      : 0;
+
+  const isPlaying = status === 'playing';
+  const isLoading = status === 'loading';
+  const isActive =
+    status === 'playing' || status === 'paused' || status === 'loading';
 
   return {
+    status,
     isPlaying,
     isLoading,
+    isActive,
+    panelVisible,
     error,
-    play,
+    surah,
+    ayah,
+    progress,
+    positionMs,
+    ayahStartMs,
+    ayahEndMs,
+    speed,
+    repeatAyah,
+    pageMode,
+    reciter: getReciter(reciterId),
+    playPage,
+    playContinuous,
+    play: playInternal,
     pause,
     stop,
-    seek,
-    currentPage,
-    currentTime,
-    duration,
-    isLooping,
-    toggleLoop,
-    setOnFinished,
+    togglePlayPause,
+    seekProgress,
+    nextAyah,
+    previousAyah,
+    toggleRepeatAyah,
+    cycleSpeed,
+    setReciterId,
+    showPanel: () => setPanelVisible(true),
+    hidePanel: () => setPanelVisible(false),
   };
-};
+}

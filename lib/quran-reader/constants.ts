@@ -1,10 +1,14 @@
-// Constantes pour le lecteur de Quran
+// Constantes pour le lecteur de Quran (alignées mushaf Flutter : pages 2–604)
+export const FIRST_PAGE = 2;
+export const LAST_PAGE = 604;
+export const PAGE_COUNT = 603;
+
 export const HIFDH_KEY = 'HIFDH_PAGE';
 export const LAST_READ_KEY = 'LAST_READ_PAGE';
 export const SIDEBAR_WIDTH = 260;
-export const SIDEBAR_WIDTH_LANDSCAPE = 320; // Plus large en paysage pour éviter que le texte soit coupé
+export const SIDEBAR_WIDTH_LANDSCAPE = 320;
 
-export const ARABIC_FONT = 'NotoKufiArabic_400Regular';
+export const READING_REMINDER_KEY = 'reading_reminder';
 export const AUDIO_DOWNLOAD_PREFERENCE_KEY = 'AUDIO_DOWNLOAD_PREFERENCE';
 export const AUDIO_ZIP_FILENAME = 'audio.zip';
 

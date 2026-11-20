@@ -2,8 +2,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import React from 'react';
 import { Animated, FlatList, ScrollView, StyleSheet, Switch, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
-import { ARABIC_FONT, SIDEBAR_WIDTH, SIDEBAR_WIDTH_LANDSCAPE } from '../constants';
-import { findPageIndexForSurah, reversedQuranPages } from '../utils';
+import { SIDEBAR_WIDTH, SIDEBAR_WIDTH_LANDSCAPE } from '../constants';
+import { findPageIndexForSurah, getHizbForPage, reversedQuranPages } from '../utils';
 
 interface SidebarProps {
   slideAnim: Animated.Value;
@@ -98,6 +98,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <View style={styles.sidebarHeader}>
             <Text style={[styles.sidebarTitle, { fontSize: titleFontSize }]} allowFontScaling={false}>الخيارات</Text>
             <Text style={[styles.pageIndicator, { fontSize: Math.round(15 * fontScale) }]} allowFontScaling={false}>صفحة {currentPage}</Text>
+            <Text style={[styles.pageIndicator, { fontSize: Math.round(15 * fontScale), marginTop: 4 }]} allowFontScaling={false}>حزب {getHizbForPage(currentPage)}</Text>
           </View>
           <View style={styles.divider} />
           <TouchableOpacity style={styles.menuItem} onPress={onSaveReading} activeOpacity={0.7}>
@@ -270,7 +271,6 @@ const styles = StyleSheet.create({
     marginBottom: 8,
     marginRight: 0,
     letterSpacing: 0.5,
-    fontFamily: 'NotoKufiArabic_400Regular',
   },
   pageIndicator: {
     textAlign: 'right',
@@ -278,7 +278,6 @@ const styles = StyleSheet.create({
     fontSize: 15,
     marginRight: 0,
     fontWeight: '500',
-    fontFamily: ARABIC_FONT,
   },
   menuItem: {
     paddingVertical: 10,
@@ -301,7 +300,6 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     textAlign: 'right',
     marginRight: 0,
-    fontFamily: ARABIC_FONT,
   },
   switchRow: {
     flexDirection: 'row',
@@ -322,7 +320,6 @@ const styles = StyleSheet.create({
     textAlign: 'right',
     marginRight: 0,
     fontWeight: '500',
-    fontFamily: ARABIC_FONT,
   },
   divider: { height: 1, backgroundColor: 'rgba(255, 255, 255, 0.3)', marginVertical: 8, marginBottom: 11 },
   surahListHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8, paddingVertical: 4, paddingBottom: 7 },
@@ -354,7 +351,6 @@ const styles = StyleSheet.create({
     marginBottom: 4,
     textAlign: 'right',
     marginRight: 0,
-    fontFamily: ARABIC_FONT,
   },
   surahListItemSubtext: {
     fontSize: 14,
@@ -362,7 +358,6 @@ const styles = StyleSheet.create({
     textAlign: 'right',
     marginRight: 0,
     opacity: 0.8,
-    fontFamily: ARABIC_FONT,
   },
   errorContainer: {
     paddingVertical: 12,
@@ -378,7 +373,6 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#FF6B6B',
     textAlign: 'right',
-    fontFamily: ARABIC_FONT,
   },
   menuItemDisabled: {
     opacity: 0.5,
