@@ -40,8 +40,14 @@ export function HifzSetupSheet({
   const insets = useSafeAreaInsets();
   const [surahPicker, setSurahPicker] = useState(false);
   const [ayahPicker, setAyahPicker] = useState(false);
-  const hifzEnabled =
-    Platform.OS !== 'web' && HifzSpeechSession.isAvailable;
+  const hifzEnabled = useMemo(() => {
+    if (Platform.OS === 'web') return false;
+    try {
+      return HifzSpeechSession.isAvailable;
+    } catch {
+      return false;
+    }
+  }, []);
 
   const surahMeta =
     catalogSurahs.find((s) => s.id === state.startSurah) ?? catalogSurahs[0];

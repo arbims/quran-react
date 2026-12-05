@@ -156,12 +156,26 @@ export function useHifzSession(
     }
   }, [failSession, loadPage]);
 
-  const onUtteranceRef = useRef<(text: string) => void>(() => undefined);
-  onUtteranceRef.current = (text: string) => {
+  const onPartialRef = useRef<(text: string, alts: string[]) => void>(
+    () => undefined
+  );
+  onPartialRef.current = (text: string, alts: string[]) => {
     const matcher = matcherRef.current;
     if (!matcher || !stateRef.current.active) return;
-    matcher.consumeUtterance(text);
-    publishMatcher(text);
+    const best = matcher.pickBestTranscript(alts.length ? alts : [text]);
+    matcher.applyPartial(best);
+    publishMatcher(best);
+  };
+
+  const onUtteranceRef = useRef<(text: string, alts: string[]) => void>(
+    () => undefined
+  );
+  onUtteranceRef.current = (text: string, alts: string[]) => {
+    const matcher = matcherRef.current;
+    if (!matcher || !stateRef.current.active) return;
+    const best = matcher.pickBestTranscript(alts.length ? alts : [text]);
+    matcher.commitUtterance(best);
+    publishMatcher(best);
     if (matcher.pageComplete) {
       void advancePage();
     }
@@ -249,7 +263,9 @@ export function useHifzSession(
 
       await speechRef.current?.stop();
       const speech = new HifzSpeechSession({
-        onUtterance: (text) => onUtteranceRef.current(text),
+        onUtterance: (text, alts) => onUtteranceRef.current(text, alts),
+        onPartialUtterance: (text, alts) => onPartialRef.current(text, alts),
+        getContextualStrings: () => matcherRef.current?.upcomingPhrases(24) ?? [],
         onError: (message) => {
           void failSession(message);
         },

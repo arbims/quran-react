@@ -6,21 +6,27 @@ import {
 } from 'expo-speech-recognition';
 
 export type HifzSpeechHandlers = {
-  onUtterance: (text: string) => void;
+  /** Résultat final (commit). */
+  onUtterance: (text: string, alternatives: string[]) => void;
+  /** Résultat partiel pour révéler plus vite (iOS surtout). */
+  onPartialUtterance?: (text: string, alternatives: string[]) => void;
   onError?: (message: string) => void;
+  /** Mots / phrases à venir pour biaiser l'ASR. */
+  getContextualStrings?: () => string[];
 };
 
 type Subscription = { remove: () => void };
 
 /**
- * Reconnaissance continue via le moteur système (arabe).
- * Redémarre automatiquement après `end` tant que la session est active.
+ * Reconnaissance continue arabe.
+ * Utilise les interim results pour réduire la latence (essentiel sur iOS).
  */
 export class HifzSpeechSession {
   private subs: Subscription[] = [];
   private running = false;
   private wantRunning = false;
   private lastFinal = '';
+  private lastPartial = '';
   private restartTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(private handlers: HifzSpeechHandlers) {}
@@ -35,13 +41,18 @@ export class HifzSpeechSession {
   }
 
   static async requestPermission(): Promise<boolean> {
-    const result = await ExpoSpeechRecognitionModule.requestPermissionsAsync();
-    return result.granted;
+    try {
+      const result = await ExpoSpeechRecognitionModule.requestPermissionsAsync();
+      return !!result.granted;
+    } catch {
+      return false;
+    }
   }
 
   async start() {
     this.wantRunning = true;
     this.lastFinal = '';
+    this.lastPartial = '';
     this.attachListeners();
     await this.startNative();
   }
@@ -92,20 +103,47 @@ export class HifzSpeechSession {
     this.subs = [];
   }
 
+  private collectAlternatives(ev: ExpoSpeechRecognitionResultEvent): string[] {
+    const seen = new Set<string>();
+    const out: string[] = [];
+    for (const r of ev.results ?? []) {
+      const t = r.transcript?.trim() ?? '';
+      if (!t || seen.has(t)) continue;
+      seen.add(t);
+      out.push(t);
+    }
+    return out;
+  }
+
   private onResult(ev: ExpoSpeechRecognitionResultEvent) {
-    const text = ev.results[0]?.transcript?.trim() ?? '';
+    const alternatives = this.collectAlternatives(ev);
+    const text = alternatives[0] ?? '';
     if (!text) return;
 
-    // Uniquement les résultats finaux — évite de rejouer un interim croissant
-    // sur le matcher (comme les utterances CTC Flutter).
-    if (!ev.isFinal) return;
+    if (!ev.isFinal) {
+      // Ignore les interim trop courts / inchangés pour limiter le travail UI.
+      if (text === this.lastPartial) return;
+      if (text.length < 2) return;
+      // N'envoyer que si le texte a grandi ou changé significativement.
+      if (
+        this.lastPartial &&
+        text.length < this.lastPartial.length &&
+        this.lastPartial.startsWith(text)
+      ) {
+        return;
+      }
+      this.lastPartial = text;
+      this.handlers.onPartialUtterance?.(text, alternatives);
+      return;
+    }
+
     if (text === this.lastFinal) return;
     this.lastFinal = text;
-    this.handlers.onUtterance(text);
+    this.lastPartial = '';
+    this.handlers.onUtterance(text, alternatives);
   }
 
   private onError(ev: ExpoSpeechRecognitionErrorEvent) {
-    // no-speech / aborted : redémarrer silencieusement en session.
     if (
       ev.error === 'aborted' ||
       ev.error === 'no-speech' ||
@@ -131,23 +169,27 @@ export class HifzSpeechSession {
       if (this.wantRunning && !this.running) {
         void this.startNative();
       }
-    }, 350);
+    }, 120);
   }
 
   private async startNative() {
     if (!this.wantRunning || this.running) return;
     try {
+      const contextualStrings = this.handlers.getContextualStrings?.() ?? [];
       ExpoSpeechRecognitionModule.start({
         lang: 'ar-SA',
         interimResults: true,
         continuous: true,
-        maxAlternatives: 1,
+        maxAlternatives: 5,
         requiresOnDeviceRecognition: false,
         addsPunctuation: false,
+        iosTaskHint: 'dictation',
+        contextualStrings: contextualStrings.slice(0, 50),
         androidIntentOptions: {
           EXTRA_LANGUAGE_MODEL: 'free_form',
-          EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS: 1500,
-          EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS: 1000,
+          EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS: 700,
+          EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS: 500,
+          EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS: 400,
         },
       });
       this.running = true;

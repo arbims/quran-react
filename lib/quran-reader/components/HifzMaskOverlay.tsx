@@ -17,7 +17,7 @@ type Props = {
   appearance?: PageAppearance;
 };
 
-/** Couleur papier (hors ColorMatrix de la page) — comme Flutter HifzMaskOverlay. */
+/** Couleur papier (hors filtre de la page). */
 function paperColor(appearance: PageAppearance): string {
   switch (appearance) {
     case 'warm':
@@ -57,7 +57,7 @@ function wordMaskRect(
 }
 
 /**
- * Masque les mots cachés / souligne les fautes (مساعد الحفظ).
+ * Masque les mots cachés / souligne les fautes en rouge (مساعد الحفظ).
  */
 export function HifzMaskOverlay({
   layout,
@@ -91,6 +91,13 @@ export function HifzMaskOverlay({
 
     const hides: { key: string; x: number; y: number; w: number; h: number }[] =
       [];
+    const mistakeFills: {
+      key: string;
+      x: number;
+      y: number;
+      w: number;
+      h: number;
+    }[] = [];
     const underlines: {
       key: string;
       x1: number;
@@ -122,18 +129,27 @@ export function HifzMaskOverlay({
         if (m.width > 0 && m.height > 0) markerScreen = m;
       }
 
-      if (hiddenWordIds.has(word.id)) {
+      // Les fautes ne doivent PAS rester masquées.
+      if (hiddenWordIds.has(word.id) && !mistakeWordIds.has(word.id)) {
         const r = wordMaskRect(word, screen, markerScreen);
         hides.push({ key: `h-${word.id}`, ...r });
       }
 
       if (mistakeWordIds.has(word.id)) {
-        const y = screen.y + screen.height - screen.height * 0.08;
+        const r = wordMaskRect(word, screen, markerScreen);
+        mistakeFills.push({
+          key: `mf-${word.id}`,
+          x: r.x,
+          y: r.y,
+          w: r.w,
+          h: r.h,
+        });
+        const y = screen.y + screen.height * 0.92;
         underlines.push({
           key: `m-${word.id}`,
-          x1: screen.x + 2,
+          x1: Math.max(2, screen.x - 2),
           y1: y,
-          x2: screen.x + screen.width - 2,
+          x2: screen.x + screen.width + 2,
           y2: y,
         });
       }
@@ -153,7 +169,7 @@ export function HifzMaskOverlay({
       }
     }
 
-    return { hides, underlines, markers };
+    return { hides, mistakeFills, underlines, markers };
   }, [
     layout,
     width,
@@ -191,6 +207,16 @@ export function HifzMaskOverlay({
             fill={maskColor}
           />
         ))}
+        {shapes.mistakeFills.map((r) => (
+          <Rect
+            key={r.key}
+            x={r.x}
+            y={r.y}
+            width={r.w}
+            height={r.h}
+            fill="rgba(229, 57, 53, 0.22)"
+          />
+        ))}
         {shapes.underlines.map((l) => (
           <Line
             key={l.key}
@@ -199,7 +225,7 @@ export function HifzMaskOverlay({
             x2={l.x2}
             y2={l.y2}
             stroke="#E53935"
-            strokeWidth={3.2}
+            strokeWidth={4}
             strokeLinecap="round"
           />
         ))}
