@@ -32,7 +32,7 @@
     "android": {
       "adaptiveIcon": {
         "backgroundColor": "#3C4DE3",
-        "foregroundImage": "./assets/branding/adaptive-icon.png"
+        "foregroundImage": "./assets/icon.png"
       },
       "edgeToEdgeEnabled": true,
       "predictiveBackGestureEnabled": false,
@@ -55,11 +55,12 @@
       [
         "expo-splash-screen",
         {
-          "image": "./assets/branding/splash_basmala_android12.png",
-          "imageWidth": 140,
+          "image": "./assets/branding/splash_icon.png",
+          "imageWidth": 300,
           "resizeMode": "contain",
           "backgroundColor": "#FFFFFF",
           "dark": {
+            "image": "./assets/branding/splash_icon.png",
             "backgroundColor": "#FFFFFF"
           }
         }
