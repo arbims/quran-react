@@ -79,6 +79,27 @@ export function correctTimings(timings: AyahTiming[]): AyahTiming[] {
   return out;
 }
 
+/**
+ * TimingFix (com.dhibi.mushaf.qaloon.tunisian) : le `end` du dernier verset
+ * est souvent avant la fin réelle du MP3 (0,4–2,5 s). On l'aligne sur la
+ * durée du fichier pour ne pas couper la dernière ayah — bug intermittent
+ * selon les sourates / récitateurs.
+ */
+export function applyTimingFix(
+  timings: AyahTiming[],
+  durationMs: number
+): AyahTiming[] {
+  if (timings.length === 0 || !(durationMs > 0)) return timings;
+  const last = timings[timings.length - 1];
+  if (durationMs <= last.end + 20) return timings;
+  const fixedEnd = Math.trunc(durationMs);
+  return timings.map((t, i) =>
+    i === timings.length - 1
+      ? { ...t, end: fixedEnd, advanceAt: fixedEnd }
+      : t
+  );
+}
+
 export function windowForAyah(
   timings: AyahTiming[],
   surah: number,
@@ -91,10 +112,15 @@ export function windowForAyah(
       ayah === 1 &&
       surahHasLeadingBasmala(surah) &&
       exact.start > BASMALA_GAP_MS;
+    const isLast =
+      timings.length > 0 && timings[timings.length - 1].ayah === ayah;
+    // Dernier verset : étendre jusqu'à la durée MP3 si TimingFix pas encore appliqué.
+    const end =
+      isLast && durationMs > exact.end ? Math.trunc(durationMs) : exact.end;
     return {
       start: includeBasmala ? 0 : exact.start,
-      end: exact.end,
-      advanceAt: switchAt(exact),
+      end,
+      advanceAt: isLast ? end : switchAt(exact),
     };
   }
 
@@ -171,6 +197,8 @@ export type FollowInput = {
   timings: AyahTiming[];
   ayah: number;
   ayahCount: number;
+  /** Durée MP3 connue (0 si encore inconnue en streaming). */
+  durationMs?: number;
   repeat: boolean;
   pendingSeek: number | null;
 };
@@ -239,8 +267,15 @@ export function followPlayback(input: FollowInput): FollowResult {
       current.ayah === last.ayah &&
       input.pos >= current.end - COMPLETE_EPS_MS
     ) {
+      // Timings incomplets : avancer vers le verset manquant.
       if (input.ayah < input.ayahCount) {
         return { ...accepted, kind: 'move', ayah: input.ayah + 1 };
+      }
+      // Dernier verset : si la durée MP3 est connue et que TimingFix n'a pas
+      // encore étendu `end`, ne pas couper — attendre TimingFix / didJustFinish.
+      const duration = input.durationMs ?? 0;
+      if (duration > 0 && current.end < duration - 100) {
+        return accepted;
       }
       return { ...accepted, kind: 'complete' };
     }

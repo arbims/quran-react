@@ -4,7 +4,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, AppStateStatus } from 'react-native';
 
 import { catalogSurahs, surahForPage } from '@/data/catalog';
-import { followPlayback, windowForAyah } from '../audio/ayahPlayback';
+import {
+  applyTimingFix,
+  followPlayback,
+  windowForAyah,
+} from '../audio/ayahPlayback';
 import {
   loadAyahTimings,
   type AyahTiming,
@@ -78,24 +82,40 @@ function surahMeta(id: number) {
   return catalogSurahs.find((s) => s.id === id) ?? catalogSurahs[0];
 }
 
+/**
+ * Nombre de versets effectif : le mushaf/timings Qaloun prime sur le catalogue
+ * (ex. الزلزلة = 9 chez قالون, 8 en حفص).
+ */
+function effectiveAyahCount(surah: number, timings: AyahTiming[]): number {
+  const fromCatalog = surahMeta(surah).ayahCount;
+  const fromTimings =
+    timings.length > 0 ? timings[timings.length - 1].ayah : 0;
+  return Math.max(fromCatalog, fromTimings);
+}
+
 function nextAyahPosition(
   surah: number,
-  ayah: number
+  ayah: number,
+  timings: AyahTiming[] = []
 ): { surah: number; ayah: number } | null {
-  const meta = surahMeta(surah);
-  if (ayah < meta.ayahCount) return { surah, ayah: ayah + 1 };
+  const count = effectiveAyahCount(surah, timings);
+  if (ayah < count) return { surah, ayah: ayah + 1 };
   if (surah < 114) return { surah: surah + 1, ayah: 1 };
   return null;
 }
 
 function previousAyahPosition(
   surah: number,
-  ayah: number
+  ayah: number,
+  timings: AyahTiming[] = []
 ): { surah: number; ayah: number } | null {
   if (ayah > 1) return { surah, ayah: ayah - 1 };
   if (surah > 1) {
-    const prev = surahMeta(surah - 1);
-    return { surah: surah - 1, ayah: prev.ayahCount };
+    // Timings de la sourate courante ne couvrent pas la précédente.
+    return {
+      surah: surah - 1,
+      ayah: surahMeta(surah - 1).ayahCount,
+    };
   }
   return null;
 }
@@ -135,6 +155,9 @@ export function useAudioPlayer(
     (kind: 'repeat' | 'move', nextAyah: number, seekTo: number | null) => Promise<void>
   >(async () => {});
   const onSurahCompletedRef = useRef<() => Promise<void>>(async () => {});
+  const applyDurationToTimingsRef = useRef<
+    (duration: number, refreshWindow: boolean) => void
+  >(() => {});
 
   const statusRef = useRef(status);
   const surahRef = useRef(surah);
@@ -274,8 +297,11 @@ export function useAudioPlayer(
 
   const seekToAyahState = useCallback(
     async (s: number, a: number) => {
-      const meta = surahMeta(s);
-      const clamped = Math.max(1, Math.min(a, meta.ayahCount));
+      const count =
+        s === surahRef.current
+          ? effectiveAyahCount(s, timingsRef.current)
+          : surahMeta(s).ayahCount;
+      const clamped = Math.max(1, Math.min(a, count));
       setSurah(s);
       setAyah(clamped);
       surahRef.current = s;
@@ -299,6 +325,20 @@ export function useAudioPlayer(
     ayahAdvanceRef.current = window.advanceAt;
     return window;
   }, []);
+
+  /** Aligne le dernier verset sur la durée réelle du MP3 (TimingFix). */
+  const applyDurationToTimings = useCallback(
+    (duration: number, refreshWindow: boolean) => {
+      if (!(duration > 0) || timingsRef.current.length === 0) return;
+      const before = timingsRef.current[timingsRef.current.length - 1]?.end ?? 0;
+      const fixed = applyTimingFix(timingsRef.current, duration);
+      const after = fixed[fixed.length - 1]?.end ?? 0;
+      if (after === before) return;
+      timingsRef.current = fixed;
+      if (refreshWindow) publishWindow(ayahRef.current);
+    },
+    [publishWindow]
+  );
 
   const softSeekIfNeeded = useCallback(async (targetMs: number) => {
     const sound = soundRef.current;
@@ -362,13 +402,18 @@ export function useAudioPlayer(
 
     soundRef.current = sound;
 
+    timingsRef.current = await loadAyahTimings(reciter, s);
+
     const st = await sound.getStatusAsync();
     if (st.isLoaded && st.durationMillis) {
       setDurationMs(st.durationMillis);
       durationRef.current = st.durationMillis;
+      timingsRef.current = applyTimingFix(
+        timingsRef.current,
+        st.durationMillis
+      );
     }
 
-    timingsRef.current = await loadAyahTimings(reciter, s);
     loadedSurahRef.current = s;
     loadedReciterRef.current = reciter.id;
 
@@ -385,8 +430,16 @@ export function useAudioPlayer(
         setPositionMs(playback.positionMillis);
       }
       if (playback.durationMillis != null && playback.durationMillis > 0) {
+        const prevDuration = durationRef.current;
         setDurationMs(playback.durationMillis);
         durationRef.current = playback.durationMillis;
+        // Durée souvent connue tard (stream) : TimingFix dès qu'elle arrive.
+        if (playback.durationMillis !== prevDuration) {
+          applyDurationToTimingsRef.current(
+            playback.durationMillis,
+            statusRef.current === 'playing' || statusRef.current === 'paused'
+          );
+        }
       }
 
       if (
@@ -408,16 +461,25 @@ export function useAudioPlayer(
       if (playback.didJustFinish && !handlingBoundaryRef.current) {
         const pos = playback.positionMillis ?? 0;
         const last = timingsRef.current[timingsRef.current.length - 1];
-        const duration = playback.durationMillis ?? 0;
-        // Une durée trop courte (buffer) ne doit pas faire sauter la sourate.
-        const timingAgrees =
-          last == null ||
-          (duration > 0 && Math.abs(last.end - duration) < 1500);
-        const nearEnd =
+        const duration =
+          durationRef.current || playback.durationMillis || 0;
+        // Android remet souvent position=0 à la fin : on accepte si on était
+        // déjà sur le dernier verset, ou si la position est près de la fin.
+        const onLastAyah =
+          last != null && ayahRef.current >= last.ayah;
+        const nearEndByPos =
           timingsRef.current.length === 0 ||
-          (last != null && pos >= last.end - 500) ||
-          (timingAgrees && duration > 0 && pos >= duration - 500);
-        if (nearEnd) void onSurahCompletedRef.current();
+          (last != null && pos >= last.end - 1500) ||
+          (duration > 0 && pos >= duration - 1500);
+        // Ignorer un didJustFinish prématuré (buffer) tant qu'on n'a pas
+        // atteint le début du dernier verset.
+        const pastLastStart =
+          last == null ||
+          lastPosRef.current >= last.start - 500 ||
+          pos >= (last?.start ?? 0) - 500;
+        if ((onLastAyah || nearEndByPos) && pastLastStart) {
+          void onSurahCompletedRef.current();
+        }
       }
     });
   }, []);
@@ -462,7 +524,6 @@ export function useAudioPlayer(
     (pos: number) => {
       if (handlingBoundaryRef.current) return;
       if (statusRef.current !== 'playing') return;
-      const meta = surahMeta(surahRef.current);
       const result = followPlayback({
         pos,
         now: Date.now(),
@@ -471,7 +532,8 @@ export function useAudioPlayer(
         speed: speedRef.current,
         timings: timingsRef.current,
         ayah: ayahRef.current,
-        ayahCount: meta.ayahCount,
+        ayahCount: effectiveAyahCount(surahRef.current, timingsRef.current),
+        durationMs: durationRef.current,
         repeat: repeatRef.current,
         pendingSeek: pendingSeekRef.current,
       });
@@ -549,7 +611,11 @@ export function useAudioPlayer(
         await playInternal();
         return;
       }
-      const next = nextAyahPosition(surahRef.current, ayahRef.current);
+      const next = nextAyahPosition(
+        surahRef.current,
+        ayahRef.current,
+        timingsRef.current
+      );
       if (!next) {
         await stopInternalRef.current();
         return;
@@ -600,6 +666,7 @@ export function useAudioPlayer(
   followPositionRef.current = followPosition;
   applyAyahFollowRef.current = applyAyahFollow;
   onSurahCompletedRef.current = onSurahCompleted;
+  applyDurationToTimingsRef.current = applyDurationToTimings;
   const stopInternalRef = useRef(stopInternal);
   stopInternalRef.current = stopInternal;
 
@@ -694,7 +761,11 @@ export function useAudioPlayer(
   }, []);
 
   const nextAyah = useCallback(async () => {
-    const next = nextAyahPosition(surahRef.current, ayahRef.current);
+    const next = nextAyahPosition(
+      surahRef.current,
+      ayahRef.current,
+      timingsRef.current
+    );
     if (!next) return;
     const wasPlaying = statusRef.current === 'playing';
     await seekToAyahState(next.surah, next.ayah);
@@ -705,7 +776,11 @@ export function useAudioPlayer(
   }, [seekToAyahState, ensurePageShowsAyah, playInternal]);
 
   const previousAyah = useCallback(async () => {
-    const prev = previousAyahPosition(surahRef.current, ayahRef.current);
+    const prev = previousAyahPosition(
+      surahRef.current,
+      ayahRef.current,
+      timingsRef.current
+    );
     if (!prev) return;
     const wasPlaying = statusRef.current === 'playing';
     await seekToAyahState(prev.surah, prev.ayah);
