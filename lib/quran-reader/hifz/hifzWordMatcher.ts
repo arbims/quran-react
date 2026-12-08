@@ -22,9 +22,16 @@ type Snapshot = {
   statuses: HifzWordStatus[];
 };
 
-/** Aligne le texte ASR sur la séquence de mots mushaf. */
+/**
+ * Aligne la récitation sur les mots du mushaf, comme مساعد الحفظ
+ * de l'application tunisienne :
+ * - un mot reste masqué tant qu'il n'est pas reconnu en entier ;
+ * - un bruit ou un fragment non placé n'avance pas et n'est pas une erreur ;
+ * - si la lecture reprend plus loin, les mots omis sont soulignés.
+ */
 export class HifzWordMatcher {
-  static readonly lookAhead = 12;
+  /** Mots suivants inspectés pour détecter une omission réelle. */
+  static readonly lookAhead = 8;
 
   words: HifzTrackWord[];
   cursor = 0;
@@ -84,16 +91,16 @@ export class HifzWordMatcher {
   }
 
   /**
-   * Interim : rejoue depuis un snapshot.
-   * Marque aussi les fautes pour éviter l'impression de "blocage".
+   * Interim : révèle seulement les mots déjà stables.
+   * Aucune erreur, aucun saut — l'énoncé n'est pas encore fixé.
    */
   applyPartial(raw: string) {
     this.ensureSnapshot();
     this.restoreSnapshot();
-    this.consumeUtterance(raw, { markMistakes: true });
+    this.consumeUtterance(raw, { markMistakes: false });
   }
 
-  /** Final : commit depuis le snapshot avec détection d'erreurs. */
+  /** Final : commit depuis le snapshot, avec les omissions réelles. */
   commitUtterance(raw: string) {
     this.ensureSnapshot();
     this.restoreSnapshot();
@@ -110,41 +117,45 @@ export class HifzWordMatcher {
     let guard = 0;
 
     while (this.cursor < this.words.length && remaining.length > 0) {
-      if (++guard > this.words.length + 8) break;
+      if (++guard > remaining.length + this.words.length) break;
 
-      const hit = this.bestPrefixHit(remaining, markMistakes);
-      if (!hit) {
-        // Texte entendu mais pas le mot attendu → faute (évite le "blocage").
-        if (!markMistakes) break;
-        if (!this.markCurrentAsMistake()) break;
-        // Consomme une portion approximative du transcript pour continuer.
-        const curLen = Math.max(
-          2,
-          this.words[this.cursor - 1]?.normalized.length ?? 2
-        );
-        remaining = remaining.slice(Math.min(remaining.length, curLen));
+      const here = this.matchWord(remaining, this.cursor);
+      if (here) {
+        this.reveal(this.cursor);
+        this.cursor = this.cursor + 1;
+        remaining = remaining.slice(here);
         this.skipNonTrackable();
         continue;
       }
 
-      const { index, consumed } = hit;
-      if (index > this.cursor && markMistakes) {
-        for (let i = this.cursor; i < index; i++) {
-          const w = this.words[i];
-          if (!w.isTrackable) continue;
-          if (w.status === 'hidden') w.status = 'mistake';
-        }
+      // En cours de dictée du mot attendu : on attend la suite.
+      const current = this.words[this.cursor];
+      if (
+        current?.isTrackable &&
+        current.normalized.length > remaining.length &&
+        (current.normalized.startsWith(remaining) ||
+          current.softened.startsWith(softenArabic(remaining)))
+      ) {
+        break;
       }
 
-      // Mot trouvé plus loin sans markMistakes (interim) : on s'arrête
-      // pour ne pas sauter silencieusement les mots attendus.
-      if (index > this.cursor && !markMistakes) break;
+      if (!markMistakes) break;
 
-      this.words[index].status =
-        this.words[index].status === 'mistake' ? 'mistake' : 'revealed';
-      this.cursor = index + 1;
-      remaining = remaining.slice(consumed);
-      this.skipNonTrackable();
+      const ahead = this.matchAhead(remaining);
+      if (ahead) {
+        for (let i = this.cursor; i < ahead.index; i++) {
+          const w = this.words[i];
+          if (w.isTrackable && w.status === 'hidden') w.status = 'mistake';
+        }
+        this.reveal(ahead.index);
+        this.cursor = ahead.index + 1;
+        remaining = remaining.slice(ahead.consumed);
+        this.skipNonTrackable();
+        continue;
+      }
+
+      // Fragment non placé (bruit, reprise du texte déjà lu) : on le jette.
+      remaining = remaining.slice(1);
     }
   }
 
@@ -188,14 +199,36 @@ export class HifzWordMatcher {
     return best;
   }
 
-  private markCurrentAsMistake(): boolean {
-    this.skipNonTrackable();
-    if (this.cursor >= this.words.length) return false;
-    const w = this.words[this.cursor];
-    if (!w.isTrackable) return false;
-    w.status = 'mistake';
-    this.cursor += 1;
-    return true;
+  private reveal(index: number) {
+    const word = this.words[index];
+    if (!word) return;
+    if (word.status !== 'mistake') word.status = 'revealed';
+  }
+
+  /** Mot attendu plus loin, seulement s'il est reconnu en entier. */
+  private matchAhead(
+    remaining: string
+  ): { index: number; consumed: number } | null {
+    const end = Math.min(this.cursor + HifzWordMatcher.lookAhead, this.words.length);
+    for (let i = this.cursor + 1; i < end; i++) {
+      const word = this.words[i];
+      if (!word.isTrackable || word.normalized.length < 3) continue;
+      const consumed = this.matchWord(remaining, i);
+      if (consumed != null) return { index: i, consumed };
+    }
+    return null;
+  }
+
+  /**
+   * Longueur consommée si [remaining] commence par le mot à [index].
+   * Le mot doit être entier : un préfixe ne le révèle pas.
+   */
+  private matchWord(remaining: string, index: number): number | null {
+    const word = this.words[index];
+    if (!word?.isTrackable || !remaining) return null;
+    const exact = fullWordConsume(remaining, word.normalized);
+    if (exact != null) return exact;
+    return fullWordConsume(softenArabic(remaining), word.softened);
   }
 
   private ensureSnapshot() {
@@ -224,32 +257,6 @@ export class HifzWordMatcher {
       }
       this.cursor++;
     }
-  }
-
-  private bestPrefixHit(
-    remaining: string,
-    allowSkip: boolean
-  ): { index: number; consumed: number } | null {
-    // Exact d'abord sur la fenêtre ; fuzzy seulement sur le mot courant (+1).
-    const exactEnd = Math.min(
-      this.cursor + (allowSkip ? HifzWordMatcher.lookAhead : 1),
-      this.words.length
-    );
-    for (let i = this.cursor; i < exactEnd; i++) {
-      const w = this.words[i];
-      if (!w.isTrackable) continue;
-      const exact = prefixConsume(remaining, w.normalized);
-      if (exact != null) return { index: i, consumed: exact };
-    }
-
-    const softEnd = Math.min(this.cursor + 2, this.words.length);
-    for (let i = this.cursor; i < softEnd; i++) {
-      const w = this.words[i];
-      if (!w.isTrackable) continue;
-      const fuzzy = fuzzyPrefixConsume(remaining, w.normalized, w.softened);
-      if (fuzzy != null) return { index: i, consumed: fuzzy };
-    }
-    return null;
   }
 
   get pageComplete(): boolean {
@@ -331,67 +338,24 @@ function softenArabic(s: string): string {
   return out;
 }
 
-function prefixConsume(haystack: string, needle: string): number | null {
+/** Mot entier au début du flux, ou avec une lettre parasite devant. */
+function fullWordConsume(haystack: string, needle: string): number | null {
   if (!needle || !haystack) return null;
   if (haystack.startsWith(needle)) return needle.length;
 
-  // Lettre parasite en tête (souvent article / bruit ASR)
   if (
-    needle.length >= 2 &&
+    needle.length >= 3 &&
     haystack.length > needle.length &&
     haystack.slice(1).startsWith(needle)
   ) {
     return needle.length + 1;
   }
 
-  // Mot encore en cours de dictée
-  if (needle.startsWith(haystack) && haystack.length >= 2) {
-    return haystack.length;
+  if (needle.length >= 4 && haystack.length >= needle.length) {
+    const window = haystack.slice(0, needle.length);
+    const dist = levenshteinAtMost(window, needle, 1);
+    if (dist != null && dist <= 1) return needle.length;
   }
-
-  return null;
-}
-
-function fuzzyPrefixConsume(
-  haystack: string,
-  needle: string,
-  softNeedle: string
-): number | null {
-  if (!needle || !haystack) return null;
-  const softHay = softenArabic(haystack);
-
-  if (softHay.startsWith(softNeedle)) return needle.length;
-
-  if (
-    softNeedle.length >= 2 &&
-    softHay.length > softNeedle.length &&
-    softHay.slice(1).startsWith(softNeedle)
-  ) {
-    return needle.length + 1;
-  }
-
-  // Distance d'édition ≤ 1 pour les mots assez longs
-  if (needle.length >= 4) {
-    const window = haystack.slice(0, needle.length + 1);
-    if (window.length >= needle.length - 1) {
-      const dist = levenshteinAtMost(window.slice(0, needle.length), needle, 1);
-      if (dist != null && dist <= 1) return Math.min(window.length, needle.length);
-
-      const softWindow = softHay.slice(0, softNeedle.length);
-      const softDist = levenshteinAtMost(softWindow, softNeedle, 1);
-      if (softDist != null && softDist <= 1) return Math.min(haystack.length, needle.length);
-    }
-  }
-
-  // Préfixe partiel solide (≥ 70 %)
-  if (needle.length >= 4) {
-    const minKeep = Math.ceil(needle.length * 0.7);
-    for (let len = needle.length - 1; len >= minKeep; len--) {
-      if (haystack.startsWith(needle.slice(0, len))) return len;
-      if (softHay.startsWith(softNeedle.slice(0, len))) return len;
-    }
-  }
-
   return null;
 }
 

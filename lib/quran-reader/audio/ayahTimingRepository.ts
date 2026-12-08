@@ -1,4 +1,5 @@
 import { ayatTimingUrl, type Reciter } from '../reciters';
+import { correctTimings } from './ayahPlayback';
 
 export type AyahTiming = {
   ayah: number;
@@ -97,7 +98,7 @@ export async function loadAyahTimings(
         return [];
       }
       const decoded: unknown = await res.json();
-      const timings = parseQalunSurahTimings(decoded, surah);
+      const timings = correctTimings(parseQalunSurahTimings(decoded, surah));
       cache.set(key, timings);
       return timings;
     }
@@ -113,7 +114,7 @@ export async function loadAyahTimings(
       return [];
     }
     const decoded: unknown = await res.json();
-    const timings = parseMp3QuranTimings(decoded);
+    const timings = correctTimings(parseMp3QuranTimings(decoded));
     cache.set(key, timings);
     return timings;
   } catch {
