@@ -28,6 +28,13 @@ type Props = {
   reciter: Reciter;
   speed: number;
   repeatAyah: boolean;
+  talqinActive?: boolean;
+  talqinPhase?: 'playing' | 'gap' | null;
+  talqinGapRemainingMs?: number;
+  talqinPassageLen?: number;
+  talqinCycle?: number;
+  /** 0 = répétition continue. */
+  talqinRepeatTotal?: number;
   onSeekProgress: (progress: number) => void;
   onPlayPause: () => void;
   onStop: () => void;
@@ -44,6 +51,14 @@ function speedLabel(speed: number): string {
 }
 
 /** Lecteur flottant — aligné sur quran_app AudioBar (progress ayah). */
+function formatGap(ms: number): string {
+  const sec = Math.max(0, Math.ceil(ms / 1000));
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  if (m <= 0) return `${s} ث`;
+  return `${m}:${s.toString().padStart(2, '0')}`;
+}
+
 export function AudioProgressBar({
   progress,
   isPlaying,
@@ -54,6 +69,12 @@ export function AudioProgressBar({
   reciter,
   speed,
   repeatAyah,
+  talqinActive = false,
+  talqinPhase = null,
+  talqinGapRemainingMs = 0,
+  talqinPassageLen = 0,
+  talqinCycle = 0,
+  talqinRepeatTotal = 0,
   onSeekProgress,
   onPlayPause,
   onStop,
@@ -160,12 +181,24 @@ export function AudioProgressBar({
       <View style={styles.header} {...moveBarPan.panHandlers}>
         <View style={styles.headerText}>
           <Text style={[styles.reciter, isError && styles.errorText]} allowFontScaling={false}>
-            {isError ? 'تعذّر تشغيل التلاوة' : `القارئ: ${reciter.nameAr}`}
+            {isError
+              ? 'تعذّر تشغيل التلاوة'
+              : talqinPhase === 'gap'
+                ? 'كرّر الآن خلف القارئ'
+                : talqinActive
+                  ? talqinRepeatTotal > 0
+                    ? `تكرار للحفظ · ${talqinCycle}/${talqinRepeatTotal}`
+                    : `تكرار للحفظ · ${talqinPassageLen} آية`
+                  : `القارئ: ${reciter.nameAr}`}
           </Text>
           <Text style={[styles.meta, isError && styles.errorSub]} allowFontScaling={false}>
             {isError
               ? 'تحقق من الاتصال ثم أعد المحاولة'
-              : `سورة ${surahMeta?.nameAr ?? ''} • الآية ${ayah}`}
+              : talqinPhase === 'gap'
+                ? talqinRepeatTotal > 0
+                  ? `المرة ${talqinCycle}/${talqinRepeatTotal} · المتبقي ${formatGap(talqinGapRemainingMs)}`
+                  : `الوقت المتبقي ${formatGap(talqinGapRemainingMs)}`
+                : `سورة ${surahMeta?.nameAr ?? ''} • الآية ${ayah}`}
           </Text>
         </View>
       </View>

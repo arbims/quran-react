@@ -39,6 +39,7 @@ import {
   LAST_READ_KEY,
   READING_REMINDER_KEY,
 } from '@/lib/quran-reader/constants';
+import type { TalqinConfig } from '@/lib/quran-reader/audio/talqin';
 import { useAudioPlayer } from '@/lib/quran-reader/hooks/useAudioPlayer';
 import type { AyahSearchHit, SearchHighlight } from '@/lib/quran-reader/search/types';
 import {
@@ -103,6 +104,9 @@ export default function QuranReaderScreen() {
   const [saveDialogVisible, setSaveDialogVisible] = useState(false);
   const [editingSaved, setEditingSaved] = useState<SavedPage | null>(null);
   const [listeningSheetVisible, setListeningSheetVisible] = useState(false);
+  const [listeningInitialScreen, setListeningInitialScreen] = useState<
+    'main' | 'talqin'
+  >('main');
   const [hifzSetupVisible, setHifzSetupVisible] = useState(false);
 
   const [searchHighlight, setSearchHighlight] = useState<SearchHighlight | null>(null);
@@ -246,6 +250,22 @@ export default function QuranReaderScreen() {
     }
   }, [audio]);
 
+  const runPlayTalqin = useCallback(
+    async (config: TalqinConfig) => {
+      try {
+        if (hifz.state.active) {
+          await hifz.stopSession();
+        }
+        await audio.playTalqin(config);
+      } catch (error: unknown) {
+        const msg =
+          error instanceof Error ? error.message : 'فشل تشغيل التلقين';
+        Alert.alert('خطأ', msg);
+      }
+    },
+    [audio, hifz]
+  );
+
   const changeAppearance = async (v: PageAppearance) => {
     setPageAppearance(v);
     await AsyncStorage.setItem(PAGE_APPEARANCE_KEY, v);
@@ -289,6 +309,7 @@ export default function QuranReaderScreen() {
               if (hifz.state.active) {
                 void hifz.stopSession();
               }
+              setListeningInitialScreen('main');
               setListeningSheetVisible(true);
             }}
           />
@@ -352,7 +373,13 @@ export default function QuranReaderScreen() {
               setSaveDialogVisible(true);
             }}
             onSaved={() => setSavedVisible(true)}
-            onNotes={() => Alert.alert('ملاحظاتي', 'قريباً')}
+            onTalqin={() => {
+              if (hifz.state.active) {
+                void hifz.stopSession();
+              }
+              setListeningInitialScreen('talqin');
+              setListeningSheetVisible(true);
+            }}
           />
         </QuranChromeBar>
       ) : (
@@ -371,6 +398,12 @@ export default function QuranReaderScreen() {
             reciter={audio.reciter}
             speed={audio.speed}
             repeatAyah={audio.repeatAyah}
+            talqinActive={audio.talqinActive}
+            talqinPhase={audio.talqinPhase}
+            talqinGapRemainingMs={audio.talqinGapRemainingMs}
+            talqinPassageLen={audio.talqinPassageLen}
+            talqinCycle={audio.talqinCycle}
+            talqinRepeatTotal={audio.talqinRepeatTotal}
             onSeekProgress={audio.seekProgress}
             onPlayPause={() => {
               void audio.togglePlayPause().catch((err: unknown) => {
@@ -506,16 +539,23 @@ export default function QuranReaderScreen() {
 
       <ListeningSheet
         visible={listeningSheetVisible}
+        initialScreen={listeningInitialScreen}
         currentPage={currentPage}
         surah={audio.surah}
         ayah={audio.ayah}
         reciter={audio.reciter}
-        onClose={() => setListeningSheetVisible(false)}
+        onClose={() => {
+          setListeningSheetVisible(false);
+          setListeningInitialScreen('main');
+        }}
         onPlayPage={() => {
           void runPlayPage();
         }}
         onPlayContinuous={() => {
           void runPlayContinuous();
+        }}
+        onPlayTalqin={(config) => {
+          void runPlayTalqin(config);
         }}
         onSelectReciter={(id) => {
           void audio.setReciterId(id);

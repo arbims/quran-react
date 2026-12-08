@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Modal,
   Pressable,
@@ -12,11 +12,27 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { catalogSurahs } from '@/data/catalog';
+import {
+  ayahsOnPage,
+  type PageAyahRef,
+} from '../audio/pageAyah';
+import {
+  TALQIN_GAP_OPTIONS,
+  TALQIN_REPEAT_OPTIONS,
+  type TalqinConfig,
+  type TalqinGapId,
+  type TalqinRepeatCount,
+} from '../audio/talqin';
 import { RECITERS, type Reciter } from '../reciters';
 import { AppColors } from '../theme/appColors';
+import { loadPageLayout } from '../word-data/mushafWordRepository';
+
+type Screen = 'main' | 'reciter' | 'talqin';
 
 type Props = {
   visible: boolean;
+  /** Écran affiché à l'ouverture (ex. talqin depuis la barre du bas). */
+  initialScreen?: Screen;
   currentPage: number;
   surah: number;
   ayah: number;
@@ -24,12 +40,24 @@ type Props = {
   onClose: () => void;
   onPlayPage: () => void;
   onPlayContinuous: () => void;
+  onPlayTalqin: (config: TalqinConfig) => void;
   onSelectReciter: (id: string) => void;
 };
 
-/** Aligné sur quran_app ListeningSheet — استماع الصفحة / متواصل / قارئ. */
+function sameAyah(a: PageAyahRef, b: PageAyahRef) {
+  return a.surah === b.surah && a.ayah === b.ayah;
+}
+
+function ayahChipLabel(item: PageAyahRef, pageHasMultipleSurahs: boolean) {
+  if (!pageHasMultipleSurahs) return String(item.ayah);
+  const meta = catalogSurahs.find((s) => s.id === item.surah);
+  return `${meta?.nameAr ?? item.surah}:${item.ayah}`;
+}
+
+/** Aligné sur quran_app ListeningSheet — استماع + تكرار الآيات للحفظ. */
 export function ListeningSheet({
   visible,
+  initialScreen = 'main',
   currentPage,
   surah,
   ayah,
@@ -37,20 +65,124 @@ export function ListeningSheet({
   onClose,
   onPlayPage,
   onPlayContinuous,
+  onPlayTalqin,
   onSelectReciter,
 }: Props) {
   const insets = useSafeAreaInsets();
-  const [reciterPicker, setReciterPicker] = useState(false);
+  const [screen, setScreen] = useState<Screen>(initialScreen);
+  const [reciterBack, setReciterBack] = useState<Screen>('main');
+  const [gapId, setGapId] = useState<TalqinGapId>('1x');
+  const [repeatCount, setRepeatCount] = useState<TalqinRepeatCount>(3);
+  const [openAyahPicker, setOpenAyahPicker] = useState<'start' | 'end' | null>(
+    null
+  );
+  const [pageAyahs, setPageAyahs] = useState<PageAyahRef[]>([]);
+  const [startRef, setStartRef] = useState<PageAyahRef>({ surah, ayah });
+  const [endRef, setEndRef] = useState<PageAyahRef>({ surah, ayah });
+
   const surahMeta = catalogSurahs.find((s) => s.id === surah) ?? catalogSurahs[0];
+  const pageHasMultipleSurahs = useMemo(() => {
+    const ids = new Set(pageAyahs.map((a) => a.surah));
+    return ids.size > 1;
+  }, [pageAyahs]);
+
+  const startIndex = useMemo(
+    () => pageAyahs.findIndex((a) => sameAyah(a, startRef)),
+    [pageAyahs, startRef]
+  );
+  const endIndex = useMemo(
+    () => pageAyahs.findIndex((a) => sameAyah(a, endRef)),
+    [pageAyahs, endRef]
+  );
+
+  const passageHint = useMemo(() => {
+    if (pageAyahs.length === 0) {
+      return `سورة ${surahMeta.nameAr} · الآية ${ayah}`;
+    }
+    if (sameAyah(startRef, endRef)) {
+      return pageHasMultipleSurahs
+        ? `${ayahChipLabel(startRef, true)}`
+        : `الآية ${startRef.ayah}`;
+    }
+    const count = Math.max(1, endIndex - startIndex + 1);
+    if (pageHasMultipleSurahs) {
+      return `من ${ayahChipLabel(startRef, true)} إلى ${ayahChipLabel(endRef, true)} · ${count} آيات`;
+    }
+    return `من ${startRef.ayah} إلى ${endRef.ayah} · ${count} آيات`;
+  }, [
+    pageAyahs.length,
+    surahMeta.nameAr,
+    ayah,
+    startRef,
+    endRef,
+    pageHasMultipleSurahs,
+    startIndex,
+    endIndex,
+  ]);
+
+  useEffect(() => {
+    if (!visible) return;
+    let cancelled = false;
+    (async () => {
+      const layout = await loadPageLayout(currentPage);
+      if (cancelled) return;
+      const list = ayahsOnPage(layout);
+      setPageAyahs(list);
+      setOpenAyahPicker(null);
+      if (list.length === 0) {
+        const fallback = { surah, ayah };
+        setStartRef(fallback);
+        setEndRef(fallback);
+        return;
+      }
+      const currentIdx = list.findIndex(
+        (a) => a.surah === surah && a.ayah === ayah
+      );
+      const start = list[currentIdx >= 0 ? currentIdx : 0];
+      setStartRef(start);
+      setEndRef(start);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [visible, currentPage, surah, ayah]);
+
+  const resetAndClose = () => {
+    setScreen('main');
+    setReciterBack('main');
+    onClose();
+  };
+
+  const openReciter = (back: Screen) => {
+    setReciterBack(back);
+    setScreen('reciter');
+  };
+
+  const selectStart = (item: PageAyahRef, index: number) => {
+    setStartRef(item);
+    setEndRef((prev) => {
+      const prevIdx = pageAyahs.findIndex((a) => sameAyah(a, prev));
+      return prevIdx < index ? item : prev;
+    });
+  };
+
+  const selectEnd = (item: PageAyahRef, index: number) => {
+    setEndRef(item);
+    setStartRef((prev) => {
+      const prevIdx = pageAyahs.findIndex((a) => sameAyah(a, prev));
+      return prevIdx < 0 || prevIdx > index ? item : prev;
+    });
+  };
 
   return (
     <Modal
       visible={visible}
       transparent
       animationType="slide"
-      onRequestClose={onClose}
+      onRequestClose={resetAndClose}
+      onShow={() => setScreen(initialScreen)}
     >
-      <Pressable style={styles.overlay} onPress={onClose}>
+      <Pressable style={styles.overlay} onPress={resetAndClose}>
         <Pressable
           style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 16) }]}
           onPress={(e) => e.stopPropagation()}
@@ -58,24 +190,31 @@ export function ListeningSheet({
           <View style={styles.handle} />
 
           <View style={styles.header}>
-            <TouchableOpacity onPress={onClose} hitSlop={12} style={styles.closeBtn}>
+            <TouchableOpacity
+              onPress={resetAndClose}
+              hitSlop={12}
+              style={styles.closeBtn}
+            >
               <Ionicons name="close" size={24} color={AppColors.headerBlue} />
             </TouchableOpacity>
             <View style={styles.headerText}>
               <Text style={styles.title} allowFontScaling={false}>
-                الاستماع إلى التلاوة
+                {screen === 'talqin'
+                  ? 'تكرار الآيات للحفظ'
+                  : screen === 'reciter'
+                    ? 'تغيير القارئ'
+                    : 'الاستماع إلى التلاوة'}
               </Text>
               <Text style={styles.subtitle} allowFontScaling={false}>
-                القارئ: {reciter.nameAr}
+                {screen === 'talqin'
+                  ? `الصفحة ${currentPage} · ${passageHint}`
+                  : `القارئ: ${reciter.nameAr}`}
               </Text>
             </View>
           </View>
 
-          {reciterPicker ? (
+          {screen === 'reciter' ? (
             <View style={styles.pickerWrap}>
-              <Text style={styles.pickerTitle} allowFontScaling={false}>
-                تغيير القارئ
-              </Text>
               <ScrollView
                 style={styles.pickerList}
                 contentContainerStyle={styles.pickerListContent}
@@ -91,24 +230,32 @@ export function ListeningSheet({
                         activeOpacity={0.7}
                         onPress={() => {
                           onSelectReciter(r.id);
-                          setReciterPicker(false);
+                          setScreen(reciterBack);
                         }}
                       >
                         <View style={styles.rowIcon}>
                           <Ionicons
-                            name={selected ? 'checkmark-circle' : 'person-outline'}
+                            name={
+                              selected ? 'checkmark-circle' : 'person-outline'
+                            }
                             size={24}
                             color={AppColors.headerBlue}
                           />
                         </View>
                         <View style={styles.rowBody}>
                           <Text
-                            style={[styles.rowTitle, selected && styles.rowTitleSelected]}
+                            style={[
+                              styles.rowTitle,
+                              selected && styles.rowTitleSelected,
+                            ]}
                             allowFontScaling={false}
                           >
                             {r.nameAr}
                           </Text>
-                          <Text style={styles.rowSubtitle} allowFontScaling={false}>
+                          <Text
+                            style={styles.rowSubtitle}
+                            allowFontScaling={false}
+                          >
                             {r.country === 'TN'
                               ? 'تونس'
                               : r.country === 'LY'
@@ -123,13 +270,229 @@ export function ListeningSheet({
               </ScrollView>
               <TouchableOpacity
                 style={styles.backRow}
-                onPress={() => setReciterPicker(false)}
+                onPress={() => setScreen(reciterBack)}
               >
                 <Text style={styles.backText} allowFontScaling={false}>
                   رجوع
                 </Text>
               </TouchableOpacity>
             </View>
+          ) : screen === 'talqin' ? (
+            <ScrollView
+              style={styles.talqinScroll}
+              contentContainerStyle={styles.talqinWrap}
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+            >
+              <TouchableOpacity
+                style={styles.reciterPickRow}
+                activeOpacity={0.75}
+                onPress={() => openReciter('talqin')}
+              >
+                <Ionicons
+                  name="chevron-back"
+                  size={18}
+                  color={AppColors.headerBlue}
+                />
+                <View style={styles.reciterPickBody}>
+                  <Text style={styles.reciterPickLabel} allowFontScaling={false}>
+                    القارئ
+                  </Text>
+                  <Text style={styles.reciterPickValue} allowFontScaling={false}>
+                    {reciter.nameAr}
+                  </Text>
+                </View>
+                <View style={styles.rowIconSmall}>
+                  <Ionicons
+                    name="mic-outline"
+                    size={20}
+                    color={AppColors.headerBlue}
+                  />
+                </View>
+              </TouchableOpacity>
+
+              <Text style={styles.sectionLabel} allowFontScaling={false}>
+                من آية إلى آية (صفحة {currentPage})
+              </Text>
+              <View style={styles.pickers}>
+                <TouchableOpacity
+                  style={styles.pickerBtn}
+                  activeOpacity={0.8}
+                  onPress={() =>
+                    setOpenAyahPicker((cur) => (cur === 'start' ? null : 'start'))
+                  }
+                >
+                  <Text style={styles.pickerLabel} allowFontScaling={false}>
+                    آية البداية
+                  </Text>
+                  <View style={styles.pickerValueRow}>
+                    <Text style={styles.pickerValue} allowFontScaling={false}>
+                      {ayahChipLabel(startRef, pageHasMultipleSurahs)}
+                    </Text>
+                    <Ionicons
+                      name={
+                        openAyahPicker === 'start'
+                          ? 'chevron-up'
+                          : 'chevron-down'
+                      }
+                      size={16}
+                      color={AppColors.headerBlue}
+                    />
+                  </View>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={styles.pickerBtn}
+                  activeOpacity={0.8}
+                  onPress={() =>
+                    setOpenAyahPicker((cur) => (cur === 'end' ? null : 'end'))
+                  }
+                >
+                  <Text style={styles.pickerLabel} allowFontScaling={false}>
+                    آية النهاية
+                  </Text>
+                  <View style={styles.pickerValueRow}>
+                    <Text style={styles.pickerValue} allowFontScaling={false}>
+                      {ayahChipLabel(endRef, pageHasMultipleSurahs)}
+                    </Text>
+                    <Ionicons
+                      name={
+                        openAyahPicker === 'end' ? 'chevron-up' : 'chevron-down'
+                      }
+                      size={16}
+                      color={AppColors.headerBlue}
+                    />
+                  </View>
+                </TouchableOpacity>
+              </View>
+
+              {openAyahPicker === 'start' ? (
+                <AyahSelectList
+                  items={pageAyahs}
+                  selected={startRef}
+                  pageHasMultipleSurahs={pageHasMultipleSurahs}
+                  onSelect={(item, index) => {
+                    selectStart(item, index);
+                    setOpenAyahPicker(null);
+                  }}
+                />
+              ) : null}
+              {openAyahPicker === 'end' ? (
+                <AyahSelectList
+                  items={
+                    startIndex >= 0 ? pageAyahs.slice(startIndex) : pageAyahs
+                  }
+                  selected={endRef}
+                  pageHasMultipleSurahs={pageHasMultipleSurahs}
+                  indexOffset={startIndex >= 0 ? startIndex : 0}
+                  onSelect={(item, index) => {
+                    selectEnd(item, index);
+                    setOpenAyahPicker(null);
+                  }}
+                />
+              ) : null}
+
+              <Text style={styles.hint} allowFontScaling={false}>
+                {passageHint}
+              </Text>
+
+              <Text
+                style={[styles.sectionLabel, { marginTop: 18 }]}
+                allowFontScaling={false}
+              >
+                عدد مرات التكرار
+              </Text>
+              <View style={styles.chipRow}>
+                {TALQIN_REPEAT_OPTIONS.map((opt) => {
+                  const selected = repeatCount === opt.count;
+                  return (
+                    <TouchableOpacity
+                      key={opt.count}
+                      style={[
+                        styles.chipWide,
+                        opt.count === 0 && styles.chipRepeatWide,
+                        selected && styles.chipSelected,
+                      ]}
+                      onPress={() => setRepeatCount(opt.count)}
+                      activeOpacity={0.8}
+                    >
+                      <Text
+                        style={[
+                          styles.chipText,
+                          selected && styles.chipTextSelected,
+                        ]}
+                        allowFontScaling={false}
+                      >
+                        {opt.label}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+
+              <Text
+                style={[styles.sectionLabel, { marginTop: 18 }]}
+                allowFontScaling={false}
+              >
+                وقت التكرار بعد السماع
+              </Text>
+              <View style={styles.chipRow}>
+                {TALQIN_GAP_OPTIONS.map((g) => {
+                  const selected = gapId === g.id;
+                  return (
+                    <TouchableOpacity
+                      key={g.id}
+                      style={[styles.chipWide, selected && styles.chipSelected]}
+                      onPress={() => setGapId(g.id)}
+                      activeOpacity={0.8}
+                    >
+                      <Text
+                        style={[
+                          styles.chipText,
+                          selected && styles.chipTextSelected,
+                        ]}
+                        allowFontScaling={false}
+                      >
+                        {g.label}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+              <Text style={styles.hint} allowFontScaling={false}>
+                يُسمع المقطع بعدد المرات المختار، ثم صمت لتكرر خلف القارئ.
+                «نصف المدة» لحفظ أسرع، و«مستمر» يبقي التكرار بلا حد.
+              </Text>
+
+              <TouchableOpacity
+                style={styles.startBtn}
+                activeOpacity={0.85}
+                onPress={() => {
+                  onPlayTalqin({
+                    startSurah: startRef.surah,
+                    startAyah: startRef.ayah,
+                    endSurah: endRef.surah,
+                    endAyah: endRef.ayah,
+                    gapId,
+                    repeatCount,
+                  });
+                  resetAndClose();
+                }}
+              >
+                <Ionicons name="school-outline" size={20} color="#fff" />
+                <Text style={styles.startBtnText} allowFontScaling={false}>
+                  ابدأ التكرار
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.backRow}
+                onPress={() => setScreen('main')}
+              >
+                <Text style={styles.backText} allowFontScaling={false}>
+                  رجوع
+                </Text>
+              </TouchableOpacity>
+            </ScrollView>
           ) : (
             <View>
               <ListenRow
@@ -137,7 +500,7 @@ export function ListeningSheet({
                 subtitle={`الصفحة ${currentPage}`}
                 icon="book-outline"
                 onPress={() => {
-                  onClose();
+                  resetAndClose();
                   onPlayPage();
                 }}
               />
@@ -147,22 +510,87 @@ export function ListeningSheet({
                 subtitle={`من سورة ${surahMeta.nameAr} - الآية ${ayah}`}
                 icon="list-outline"
                 onPress={() => {
-                  onClose();
+                  resetAndClose();
                   onPlayContinuous();
                 }}
+              />
+              <View style={styles.divider} />
+              <ListenRow
+                title="تكرار الآيات للحفظ"
+                subtitle="اختر البداية والنهاية وعدد المرات"
+                icon="repeat-outline"
+                onPress={() => setScreen('talqin')}
               />
               <View style={styles.divider} />
               <ListenRow
                 title="تغيير القارئ"
                 subtitle={reciter.nameAr}
                 icon="mic-outline"
-                onPress={() => setReciterPicker(true)}
+                onPress={() => openReciter('main')}
               />
             </View>
           )}
         </Pressable>
       </Pressable>
     </Modal>
+  );
+}
+
+function AyahSelectList({
+  items,
+  selected,
+  pageHasMultipleSurahs,
+  indexOffset = 0,
+  onSelect,
+}: {
+  items: PageAyahRef[];
+  selected: PageAyahRef;
+  pageHasMultipleSurahs: boolean;
+  indexOffset?: number;
+  onSelect: (item: PageAyahRef, index: number) => void;
+}) {
+  if (items.length === 0) {
+    return (
+      <Text style={styles.hint} allowFontScaling={false}>
+        لا توجد آيات محمّلة لهذه الصفحة
+      </Text>
+    );
+  }
+  return (
+    <View style={styles.listBox}>
+      <ScrollView
+        style={styles.listScroll}
+        nestedScrollEnabled
+        showsVerticalScrollIndicator={false}
+      >
+        {items.map((item, index) => {
+          const absoluteIndex = index + indexOffset;
+          const isSelected = sameAyah(item, selected);
+          return (
+            <TouchableOpacity
+              key={`${item.surah}:${item.ayah}`}
+              style={styles.listRow}
+              onPress={() => onSelect(item, absoluteIndex)}
+              activeOpacity={0.7}
+            >
+              <Text
+                style={[styles.listRowText, isSelected && styles.listRowSelected]}
+                allowFontScaling={false}
+              >
+                {ayahChipLabel(item, pageHasMultipleSurahs)}
+              </Text>
+              {isSelected ? (
+                <Ionicons
+                  name="checkmark"
+                  size={18}
+                  color={AppColors.headerBlue}
+                />
+              ) : null}
+            </TouchableOpacity>
+          );
+        })}
+      </ScrollView>
+    </View>
   );
 }
 
@@ -206,6 +634,7 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 20,
     paddingTop: 8,
     paddingHorizontal: 8,
+    maxHeight: '92%',
   },
   handle: {
     alignSelf: 'center',
@@ -251,13 +680,174 @@ const styles = StyleSheet.create({
   pickerListContent: {
     paddingBottom: 4,
   },
-  pickerTitle: {
+  talqinScroll: {
+    maxHeight: 620,
+  },
+  talqinWrap: {
+    paddingHorizontal: 8,
+    paddingBottom: 4,
+  },
+  sectionLabel: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#1A1A1A',
+    textAlign: 'right',
+    writingDirection: 'rtl',
+    marginBottom: 10,
+    paddingHorizontal: 4,
+  },
+  chipRow: {
+    flexDirection: 'row-reverse',
+    flexWrap: 'wrap',
+    gap: 8,
+    justifyContent: 'flex-start',
+  },
+  chipWide: {
+    height: 44,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#E0E0E0',
+    backgroundColor: '#fff',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 14,
+  },
+  chipRepeatWide: {
+    paddingHorizontal: 16,
+  },
+  chipSelected: {
+    backgroundColor: AppColors.fahrasTabSelected,
+    borderColor: AppColors.headerBlue,
+  },
+  chipText: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: '#555',
+  },
+  chipTextSelected: {
+    color: AppColors.headerBlueDark,
+    fontWeight: '700',
+  },
+  pickers: {
+    flexDirection: 'row-reverse',
+    gap: 10,
+  },
+  pickerBtn: {
+    flex: 1,
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#E0E0E0',
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  pickerLabel: {
+    fontSize: 12,
+    color: '#777',
+    textAlign: 'right',
+    writingDirection: 'rtl',
+  },
+  pickerValueRow: {
+    marginTop: 4,
+    flexDirection: 'row-reverse',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  pickerValue: {
     fontSize: 18,
     fontWeight: '700',
     color: AppColors.headerBlueDark,
     textAlign: 'right',
-    paddingHorizontal: 12,
-    paddingVertical: 8,
+  },
+  listBox: {
+    marginTop: 8,
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#E0E0E0',
+    overflow: 'hidden',
+  },
+  listScroll: {
+    maxHeight: 180,
+  },
+  listRow: {
+    flexDirection: 'row-reverse',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#EEE',
+  },
+  listRowText: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#222',
+    textAlign: 'right',
+  },
+  listRowSelected: {
+    color: AppColors.headerBlueDark,
+    fontWeight: '700',
+  },
+  hint: {
+    marginTop: 10,
+    fontSize: 13,
+    lineHeight: 19,
+    color: '#616161',
+    textAlign: 'right',
+    writingDirection: 'rtl',
+    paddingHorizontal: 4,
+  },
+  reciterPickRow: {
+    flexDirection: 'row-reverse',
+    alignItems: 'center',
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#E0E0E0',
+    paddingHorizontal: 10,
+    paddingVertical: 10,
+    marginBottom: 16,
+  },
+  reciterPickBody: {
+    flex: 1,
+    alignItems: 'flex-end',
+    marginHorizontal: 10,
+  },
+  reciterPickLabel: {
+    fontSize: 12,
+    color: '#757575',
+    textAlign: 'right',
+  },
+  reciterPickValue: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: AppColors.headerBlueDark,
+    textAlign: 'right',
+    marginTop: 2,
+  },
+  rowIconSmall: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: 'rgba(43,93,182,0.12)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  startBtn: {
+    marginTop: 20,
+    height: 48,
+    borderRadius: 12,
+    backgroundColor: AppColors.headerBlue,
+    flexDirection: 'row-reverse',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  startBtnText: {
+    color: '#fff',
+    fontSize: 17,
+    fontWeight: '700',
   },
   row: {
     flexDirection: 'row-reverse',

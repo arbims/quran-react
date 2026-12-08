@@ -32,7 +32,7 @@
     "android": {
       "adaptiveIcon": {
         "backgroundColor": "#3C4DE3",
-        "foregroundImage": "./assets/icon.png"
+        "foregroundImage": "./assets/branding/adaptive-icon.png"
       },
       "edgeToEdgeEnabled": true,
       "predictiveBackGestureEnabled": false,

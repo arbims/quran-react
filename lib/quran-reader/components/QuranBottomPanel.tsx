@@ -22,7 +22,7 @@ type Props = {
   onIndex: () => void;
   onBookmark: () => void;
   onSaved: () => void;
-  onNotes: () => void;
+  onTalqin: () => void;
 };
 
 function OpenBookSideIcon({ isLeftPage }: { isLeftPage: boolean }) {
@@ -52,18 +52,23 @@ function NavItem({
   label,
   onTap,
   highlighted = false,
+  lines = 1,
 }: {
   icon: keyof typeof Ionicons.glyphMap;
   label: string;
   onTap: () => void;
   highlighted?: boolean;
+  lines?: number;
 }) {
   const color = highlighted ? AppColors.sliderGold : AppColors.chromeForeground;
   const labelColor = highlighted ? AppColors.sliderGold : AppColors.chromeForegroundMuted;
   return (
     <TouchableOpacity style={styles.navItem} onPress={onTap} activeOpacity={0.7}>
       <Ionicons name={icon} size={26} color={color} />
-      <Text style={[styles.navLabel, { color: labelColor }]} numberOfLines={1}>
+      <Text
+        style={[styles.navLabel, { color: labelColor }]}
+        numberOfLines={lines}
+      >
         {label}
       </Text>
     </TouchableOpacity>
@@ -81,7 +86,7 @@ export function QuranBottomPanel({
   onIndex,
   onBookmark,
   onSaved,
-  onNotes,
+  onTalqin,
 }: Props) {
   const progress =
     (currentPage - FIRST_PAGE) / Math.max(1, LAST_PAGE - FIRST_PAGE);
@@ -139,7 +144,12 @@ export function QuranBottomPanel({
           onTap={onSaved}
           highlighted={hasSavedPage}
         />
-        <NavItem icon="create-outline" label="ملاحظاتي" onTap={onNotes} />
+        <NavItem
+          icon="repeat-outline"
+          label="تكرار الآيات للحفظ"
+          onTap={onTalqin}
+          lines={2}
+        />
       </View>
     </View>
   );
@@ -227,6 +237,7 @@ const styles = StyleSheet.create({
   },
   navLabel: {
     fontSize: 10,
+    lineHeight: 13,
     marginTop: 2,
     textAlign: 'center',
     writingDirection: 'rtl',
