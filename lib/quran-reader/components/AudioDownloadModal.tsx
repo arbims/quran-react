@@ -2,7 +2,6 @@ import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import React from 'react';
 import { ActivityIndicator, Modal, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { ARABIC_FONT } from '../constants';
 
 interface AudioDownloadModalProps {
   visible: boolean;
@@ -46,7 +45,7 @@ export const AudioDownloadModal: React.FC<AudioDownloadModalProps> = ({
       <View style={styles.modalOverlay}>
         <View style={styles.modalContainer}>
           <LinearGradient
-            colors={['#44572C', '#5A6B3F', '#44572C']}
+            colors={['#3F5FE8', '#5B7FFF', '#3F5FE8']}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 1 }}
             style={styles.modalContent}
@@ -77,7 +76,7 @@ export const AudioDownloadModal: React.FC<AudioDownloadModalProps> = ({
                     <View style={[styles.progressBar, { width: `${progressPercentage}%` }]} />
                   </View>
                   <Text style={styles.progressText} allowFontScaling={false}>{progressPercentage}%</Text>
-                  <ActivityIndicator size="small" color="#44572C" style={styles.loader} />
+                  <ActivityIndicator size="small" color="#3F5FE8" style={styles.loader} />
                 </View>
               )}
 
@@ -94,8 +93,8 @@ export const AudioDownloadModal: React.FC<AudioDownloadModalProps> = ({
                         onPress={onRetry}
                         activeOpacity={0.7}
                       >
-                        <Ionicons name="refresh" size={20} color="#FFFFFF" />
-                        <Text style={styles.buttonText} allowFontScaling={false}>إعادة المحاولة</Text>
+                        <Ionicons name="refresh" size={20} color="#000000" />
+                        <Text style={[styles.buttonText, { color: '#000000' }]} allowFontScaling={false}>إعادة المحاولة</Text>
                       </TouchableOpacity>
                     )}
                     <TouchableOpacity
@@ -117,7 +116,7 @@ export const AudioDownloadModal: React.FC<AudioDownloadModalProps> = ({
                 onPress={handleDownload}
                 activeOpacity={0.7}
               >
-                <Ionicons name="cloud-download" size={20} color="#FFFFFF" />
+                <Ionicons name="cloud-download" size={20} color="#3F5FE8" />
                 <Text style={styles.buttonText} allowFontScaling={false}>تحميل</Text>
               </TouchableOpacity>
 
@@ -167,7 +166,6 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginTop: 16,
     marginBottom: 8,
-    fontFamily: ARABIC_FONT,
     fontWeight: '600',
   },
   modalSubtitle: {
@@ -175,14 +173,12 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     textAlign: 'center',
     marginBottom: 12,
-    fontFamily: ARABIC_FONT,
     lineHeight: 24,
   },
   modalDescription: {
     fontSize: 14,
     color: 'rgba(255, 255, 255, 0.8)',
     textAlign: 'center',
-    fontFamily: ARABIC_FONT,
     lineHeight: 20,
   },
   modalButtons: {
@@ -200,33 +196,31 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   downloadButton: {
-    backgroundColor: 'rgba(76, 175, 80, 0.3)',
-    borderColor: '#44572C',
+    backgroundColor: '#FFFFFF',
+    borderColor: '#5B7FFF',
   },
   retryButton: {
-    backgroundColor: 'rgba(255, 152, 0, 0.4)',
-    borderColor: '#FFC107',
+    backgroundColor: '#FFC107',
+    borderColor: '#FFA000',
     marginTop: 12,
   },
   neverButton: {
-    backgroundColor: 'rgba(158, 158, 158, 0.3)',
-    borderColor: '#9E9E9E',
+    backgroundColor: 'rgba(255, 255, 255, 0.9)',
+    borderColor: '#3F5FE8',
   },
   cancelButton: {
-    backgroundColor: 'transparent',
-    borderColor: 'rgba(255, 255, 255, 0.5)',
+    backgroundColor: 'rgba(255, 255, 255, 0.15)',
+    borderColor: 'rgba(255, 255, 255, 0.8)',
     marginTop: 4,
   },
   buttonText: {
     fontSize: 16,
-    color: '#FFFFFF',
-    fontFamily: ARABIC_FONT,
-    fontWeight: '500',
+    color: '#3F5FE8',
+    fontWeight: '600',
   },
   cancelButtonText: {
     fontSize: 14,
     color: 'rgba(255, 255, 255, 0.8)',
-    fontFamily: ARABIC_FONT,
   },
   progressContainer: {
     width: '100%',
@@ -243,13 +237,12 @@ const styles = StyleSheet.create({
   },
   progressBar: {
     height: '100%',
-    backgroundColor: '#44572C',
+    backgroundColor: '#3F5FE8',
     borderRadius: 4,
   },
   progressText: {
     fontSize: 18,
     color: '#FFFFFF',
-    fontFamily: ARABIC_FONT,
     fontWeight: '600',
     marginBottom: 8,
   },
@@ -266,7 +259,6 @@ const styles = StyleSheet.create({
     color: '#FFC107',
     textAlign: 'center',
     marginTop: 8,
-    fontFamily: ARABIC_FONT,
     lineHeight: 20,
   },
   errorButtons: {

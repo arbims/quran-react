@@ -1,4 +1,6 @@
-import { getQuranPageSource, surahStartPages } from './data';
+import { FIRST_PAGE, LAST_PAGE } from './constants';
+import { getQuranPageSource } from './data';
+import { surahStartPages } from './surahStartPages';
 import { QuranPage, Surah } from './types';
 
 // Generate allQuranPages array - une seule entrée par page unique
@@ -15,7 +17,7 @@ export const generateAllQuranPages = (): QuranPage[] => {
     // Pour chaque page de cette sourate
     for (let i = 0; i < surah.pages; i++) {
       const pageNum = startPage + i;
-      if (pageNum >= 1 && pageNum <= 604) {
+      if (pageNum >= FIRST_PAGE && pageNum <= LAST_PAGE) {
         if (!pageToSurahs[pageNum]) {
           pageToSurahs[pageNum] = [];
         }
@@ -26,14 +28,19 @@ export const generateAllQuranPages = (): QuranPage[] => {
     }
   }
   
-  // Créer le tableau final avec une seule entrée par page
-  // Inclure TOUTES les pages de 1 à 604, même si elles ne sont pas couvertes par une sourate
+  // Pages 1 à 604 (mushaf حفص). `source` est lazy.
   const pages: QuranPage[] = [];
-  for (let pageNum = 1; pageNum <= 604; pageNum++) {
+  for (let pageNum = FIRST_PAGE; pageNum <= LAST_PAGE; pageNum++) {
+    const number = pageNum;
+    const surahs = pageToSurahs[pageNum]
+      ? pageToSurahs[pageNum].sort((a, b) => a - b)
+      : [];
     pages.push({
-      number: pageNum,
-      source: getQuranPageSource(pageNum),
-      surahs: pageToSurahs[pageNum] ? pageToSurahs[pageNum].sort((a, b) => a - b) : []
+      number,
+      surahs,
+      get source() {
+        return getQuranPageSource(number);
+      },
     });
   }
   
@@ -103,3 +110,13 @@ export const getPageSide = (pageNumber: number): 'left' | 'right' => {
   return pageNumber % 2 === 0 ? 'left' : 'right';
 };
 
+/**
+ * Calcule le numéro du hizb (حزب) pour une page donnée
+ * Le Coran est divisé en 60 hizb, chaque hizb correspondant approximativement à 10 pages
+ */
+export const getHizbForPage = (pageNumber: number): number => {
+  // Mushaf حفص : pages 1 à 604. Chaque hizb correspond à environ 10 pages.
+  // Formule: hizb = ceil((page - 1) / 10), limité entre 1 et 60
+  const hizb = Math.ceil((pageNumber - 1) / 10);
+  return Math.min(Math.max(hizb, 1), 60);
+};

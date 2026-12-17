@@ -60,6 +60,14 @@
         {
           "microphonePermission": false
         }
+      ],
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "يُستخدم الميكروفون لمتابعة قراءتك في مساعد الحفظ.",
+          "speechRecognitionPermission": "يُستخدم التعرّف على الكلام لمتابعة قراءتك في مساعد الحفظ.",
+          "androidSpeechServicePackages": ["com.google.android.googlequicksearchbox"]
+        }
       ]
     ],
     "experiments": {

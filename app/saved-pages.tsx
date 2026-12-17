@@ -29,7 +29,7 @@ export default function SavedPagesScreen() {
       <Button
         title={lastPageIndex !== null ? `Aller à la page ${lastPageIndex + 1}` : 'Aucune page sauvegardée'}
         onPress={goToLastSavedPage}
-        color="#44572C"
+        color="#3F5FE8"
         disabled={lastPageIndex === null}
       />
     </View>

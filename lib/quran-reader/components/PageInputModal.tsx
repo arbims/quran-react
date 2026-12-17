@@ -1,8 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
+import { FIRST_PAGE, LAST_PAGE } from '../constants';
 import { LinearGradient } from 'expo-linear-gradient';
 import React from 'react';
 import { Modal, Pressable, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
-import { ARABIC_FONT } from '../constants';
 
 interface PageInputModalProps {
   visible: boolean;
@@ -29,7 +29,7 @@ export const PageInputModal: React.FC<PageInputModalProps> = ({
       <Pressable style={styles.modalOverlay} onPress={onClose}>
         <Pressable style={styles.modalContent} onPress={(e) => e.stopPropagation()}>
           <LinearGradient
-            colors={['#44572C', '#5A6B3F', '#44572C']}
+            colors={['#3F5FE8', '#5B7FFF', '#3F5FE8']}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 1 }}
             style={styles.modalGradient}
@@ -38,7 +38,7 @@ export const PageInputModal: React.FC<PageInputModalProps> = ({
               <Ionicons name="navigate" size={28} color="#FFFFFF" />
               <Text style={styles.modalTitle} allowFontScaling={false}>الانتقال إلى صفحة</Text>
             </View>
-            <Text style={styles.modalSubtitle} allowFontScaling={false}>أدخل رقم الصفحة (1 - 604)</Text>
+            <Text style={styles.modalSubtitle} allowFontScaling={false}>{`أدخل رقم الصفحة (${FIRST_PAGE} - ${LAST_PAGE})`}</Text>
             <View style={styles.inputContainer}>
               <Ionicons name="document-text-outline" size={20} color="#FFFFFF" style={styles.inputIcon} />
               <TextInput
@@ -113,7 +113,6 @@ const styles = StyleSheet.create({
     textAlign: 'right',
     marginRight: 10,
     letterSpacing: 0.3,
-    fontFamily: ARABIC_FONT,
   },
   modalSubtitle: {
     fontSize: 15,
@@ -122,7 +121,6 @@ const styles = StyleSheet.create({
     marginBottom: 20,
     fontWeight: '500',
     opacity: 0.9,
-    fontFamily: ARABIC_FONT,
   },
   inputContainer: {
     flexDirection: 'row',
@@ -144,7 +142,6 @@ const styles = StyleSheet.create({
     textAlign: 'right',
     color: '#FFFFFF',
     fontWeight: '600',
-    fontFamily: ARABIC_FONT,
   },
   modalButtons: {
     flexDirection: 'row',
@@ -176,7 +173,6 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '700',
     color: '#FFFFFF',
-    fontFamily: ARABIC_FONT,
   },
 });
 

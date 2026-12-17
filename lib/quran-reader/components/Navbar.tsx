@@ -36,7 +36,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
   return (
     <LinearGradient
-      colors={['#44572C', '#5A6B3F', '#44572C']} // Dégradé vert
+      colors={['#3F5FE8', '#5B7FFF', '#3F5FE8']} // Dégradé bleu
       start={{ x: 0, y: 0 }}
       end={{ x: 1, y: 1 }}
       style={[styles.navbar, { 
@@ -155,7 +155,6 @@ const styles = StyleSheet.create({
     fontSize: 15,
     color: '#FFFFFF',
     letterSpacing: 0.5,
-    fontFamily: 'NotoKufiArabic_400Regular',
   },
   navbarCenter: {
     flex: 1,
@@ -176,7 +175,6 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     textAlign: 'right',
     letterSpacing: 0.3,
-    fontFamily: 'NotoKufiArabic_400Regular',
   },
   bookContainer: {
     flexDirection: 'row',
