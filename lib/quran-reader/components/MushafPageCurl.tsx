@@ -52,6 +52,7 @@ type Props = {
   onPageIndexChange: (index: number) => void;
   onTap?: () => void;
   overlay?: React.ReactNode;
+  renderPageOverlay?: (page: number) => React.ReactNode;
 };
 
 const AnimatedGradient = Animated.createAnimatedComponent(LinearGradient);
@@ -90,6 +91,7 @@ const CurlPageLayer = memo(function CurlPageLayer({
   flipping,
   anchorSV,
   widthSV,
+  overlay,
 }: {
   page: QuranPage;
   pageIdx: number;
@@ -101,6 +103,7 @@ const CurlPageLayer = memo(function CurlPageLayer({
   flipping: SharedValue<boolean>;
   anchorSV: SharedValue<number>;
   widthSV: SharedValue<number>;
+  overlay?: React.ReactNode;
 }) {
   const clipStyle = useAnimatedStyle(() => {
     const anchor = anchorSV.value;
@@ -250,6 +253,7 @@ const CurlPageLayer = memo(function CurlPageLayer({
     <Animated.View pointerEvents="none" style={[styles.frontClip, clipStyle]}>
       <Animated.View style={[{ width, height }, innerStyle]}>
         <PageImage page={page} appearance={appearance} />
+        {overlay}
       </Animated.View>
     </Animated.View>
   );
@@ -266,6 +270,7 @@ export const MushafPageCurl = forwardRef<MushafPageCurlHandle, Props>(
       onPageIndexChange,
       onTap,
       overlay,
+      renderPageOverlay,
     },
     ref
   ) {
@@ -622,6 +627,7 @@ export const MushafPageCurl = forwardRef<MushafPageCurlHandle, Props>(
                 flipping={flipping}
                 anchorSV={anchorSV}
                 widthSV={widthSV}
+                overlay={renderPageOverlay?.(page.number)}
               />
             );
           })}

@@ -12,7 +12,8 @@ export function normalizeArabicForSearch(input: string): string {
 function isIgnorable(rune: number): boolean {
   if (rune === 0x0640) return true;
   if (rune >= 0x064b && rune <= 0x065f) return true;
-  if (rune >= 0x0670 && rune <= 0x0674) return true;
+  // Supprimer l'alif suscrit, mais garder ٱ pour le normaliser en ا.
+  if (rune === 0x0670) return true;
   if (rune === 0x0657 || rune === 0x0658) return true;
   if (rune === 0x06d6 || rune === 0x06d7) return true;
   if (rune >= 0x06d9 && rune <= 0x06ed) return true;

@@ -1,24 +1,40 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getLastReadPage } from '@/utils/storage';
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Alert, Button, StyleSheet, View } from 'react-native';
 
+import { FIRST_PAGE, LAST_PAGE, LAST_READ_KEY } from '@/lib/quran-reader/constants';
+import { AppColors } from '@/lib/quran-reader/theme/appColors';
+
+function isReadingPage(page: number) {
+  return Number.isInteger(page) && page >= FIRST_PAGE && page <= LAST_PAGE;
+}
+
 export default function SavedPagesScreen() {
-  const [lastPageIndex, setLastPageIndex] = useState<number | null>(null);
+  const [lastPage, setLastPage] = useState<number | null>(null);
   const router = useRouter();
 
   useEffect(() => {
-    // Charger la dernière page sauvegardée
     async function fetchLastPage() {
-      const savedPage = await getLastReadPage();
-      setLastPageIndex(savedPage);
+      const current = await AsyncStorage.getItem(LAST_READ_KEY).catch(() => null);
+      const page = Number(current);
+      if (isReadingPage(page)) {
+        setLastPage(page);
+        return;
+      }
+
+      const legacyIndex = await getLastReadPage();
+      if (Number.isInteger(legacyIndex) && legacyIndex !== null && isReadingPage(legacyIndex + 1)) {
+        setLastPage(legacyIndex + 1);
+      }
     }
-    fetchLastPage();
+    void fetchLastPage();
   }, []);
 
   const goToLastSavedPage = () => {
-    if (lastPageIndex !== null) {
-      router.push(`/quran-reader?id=${lastPageIndex + 1}`);
+    if (lastPage !== null) {
+      router.push({ pathname: '/quran-reader', params: { page: String(lastPage) } });
     } else {
       Alert.alert('Aucune page enregistrée.', 'Veuillez sauvegarder une page avant.');
     }
@@ -27,10 +43,10 @@ export default function SavedPagesScreen() {
   return (
     <View style={styles.container}>
       <Button
-        title={lastPageIndex !== null ? `Aller à la page ${lastPageIndex + 1}` : 'Aucune page sauvegardée'}
+        title={lastPage !== null ? `Aller à la page ${lastPage}` : 'Aucune page sauvegardée'}
         onPress={goToLastSavedPage}
-        color="#3F5FE8"
-        disabled={lastPageIndex === null}
+        color={AppColors.brand}
+        disabled={lastPage === null}
       />
     </View>
   );

@@ -38,7 +38,7 @@ export function SavePageDialog({ visible, page, editing, onClose, onSave }: Prop
         <Pressable style={styles.dialog} onPress={(e) => e.stopPropagation()}>
           <View style={styles.header}>
             <View style={styles.bookmarkCircle}>
-              <Ionicons name="bookmark" size={22} color={AppColors.headerBlue} />
+              <Ionicons name="bookmark" size={22} color={AppColors.brand} />
             </View>
             <View style={{ flex: 1 }}>
               <Text style={styles.title}>{editing ? 'تعديل الحفظ' : 'حفظ الصفحة'}</Text>
@@ -111,20 +111,20 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: 'rgba(43,93,182,0.12)',
+    backgroundColor: AppColors.brandWash,
     alignItems: 'center',
     justifyContent: 'center',
   },
   title: {
     fontSize: 20,
     fontWeight: '700',
-    color: AppColors.headerBlue,
+    color: AppColors.brand,
     textAlign: 'right',
     writingDirection: 'rtl',
   },
   meta: {
     fontSize: 13,
-    color: 'rgba(43,93,182,0.85)',
+    color: AppColors.brandMuted,
     textAlign: 'right',
     writingDirection: 'rtl',
     marginTop: 4,
@@ -133,7 +133,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#fff',
     borderRadius: 12,
     borderWidth: 1.2,
-    borderColor: 'rgba(43,93,182,0.55)',
+    borderColor: AppColors.brandBorderStrong,
     paddingHorizontal: 14,
     paddingVertical: 12,
     fontSize: 15,
@@ -156,12 +156,12 @@ const styles = StyleSheet.create({
     backgroundColor: '#fff',
     borderRadius: 20,
     borderWidth: 1,
-    borderColor: 'rgba(43,93,182,0.35)',
+    borderColor: AppColors.brandBorder,
     paddingHorizontal: 12,
     paddingVertical: 6,
   },
   tagText: {
-    color: AppColors.headerBlue,
+    color: AppColors.brand,
     fontSize: 13,
     fontWeight: '600',
   },
@@ -172,7 +172,7 @@ const styles = StyleSheet.create({
   },
   saveBtn: {
     flex: 1,
-    backgroundColor: AppColors.headerBlue,
+    backgroundColor: AppColors.brand,
     borderRadius: 24,
     paddingVertical: 12,
     alignItems: 'center',
@@ -190,7 +190,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   cancelText: {
-    color: AppColors.headerBlue,
+    color: AppColors.brand,
     fontSize: 16,
     fontWeight: '600',
   },

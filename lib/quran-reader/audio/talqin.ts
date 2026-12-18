@@ -130,6 +130,17 @@ export function isAfterPassageEnd(
   return ayah > endAyah;
 }
 
+export function isBeforePassageStart(
+  surah: number,
+  ayah: number,
+  startSurah: number,
+  startAyah: number
+): boolean {
+  if (surah < startSurah) return true;
+  if (surah > startSurah) return false;
+  return ayah < startAyah;
+}
+
 export function isSameAyah(
   a: { surah: number; ayah: number },
   b: { surah: number; ayah: number }

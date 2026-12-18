@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { Href, router, useLocalSearchParams } from 'expo-router';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import {
   Alert,
   I18nManager,
@@ -72,6 +72,7 @@ export default function QuranReaderScreen() {
   const { width, height } = useWindowDimensions();
   const curlRef = useRef<MushafPageCurlHandle>(null);
   const currentPageRef = useRef(FIRST_PAGE);
+  const wakeLockTag = useId();
 
   const getStartIndex = () => {
     if (page) {
@@ -89,7 +90,15 @@ export default function QuranReaderScreen() {
 
   const finalStartIndex = getStartIndex();
 
-  const [currentPageIndex, setCurrentPageIndex] = useState(finalStartIndex);
+  // L'export statique Web ne connaît pas la query string. Appliquer le lien
+  // après l'hydratation, sans enregistrer la première page en attendant.
+  const [selectedPageIndex, setCurrentPageIndex] = useState<number | null>(
+    Platform.OS === 'web' ? null : finalStartIndex
+  );
+  const currentPageIndex = selectedPageIndex ?? 0;
+  useEffect(() => {
+    if (Platform.OS === 'web') setCurrentPageIndex(finalStartIndex);
+  }, [finalStartIndex]);
   const currentPage = allQuranPages[currentPageIndex]?.number ?? FIRST_PAGE;
 
   const [chromeVisible, setChromeVisible] = useState(true);
@@ -181,11 +190,16 @@ export default function QuranReaderScreen() {
       I18nManager.allowRTL(false);
     }
 
-    activateKeepAwakeAsync();
+    const wakeLock = activateKeepAwakeAsync(wakeLockTag).then(
+      () => true,
+      () => false
+    );
     return () => {
-      deactivateKeepAwake();
+      void wakeLock.then((active) => {
+        if (active) return deactivateKeepAwake(wakeLockTag);
+      }).catch(() => undefined);
     };
-  }, []);
+  }, [wakeLockTag]);
 
   // Barres système Android (comme Flutter readingSystemUi).
   useEffect(() => {
@@ -196,13 +210,13 @@ export default function QuranReaderScreen() {
   }, [chromeVisible, pageAppearance]);
 
   useEffect(() => {
-    persistLastPage(currentPage);
-  }, [currentPage, persistLastPage]);
+    if (selectedPageIndex !== null) void persistLastPage(currentPage);
+  }, [currentPage, selectedPageIndex, persistLastPage]);
 
   const onHifzPageChanged = hifz.onReadingPageChanged;
   useEffect(() => {
     void onHifzPageChanged(currentPage);
-  }, [currentPage, onHifzPageChanged]);
+  }, [currentPage, hifz.state.phase, onHifzPageChanged]);
 
   useEffect(() => {
     let cancelled = false;
@@ -231,6 +245,10 @@ export default function QuranReaderScreen() {
 
   const goNext = () => curlRef.current?.next();
   const goPrev = () => curlRef.current?.previous();
+
+  const reportAudioError = (err: unknown) => {
+    Alert.alert('خطأ', err instanceof Error ? err.message : 'فشل تشغيل الملف الصوتي');
+  };
 
   const runPlayPage = useCallback(async () => {
     try {
@@ -298,6 +316,25 @@ export default function QuranReaderScreen() {
     setChromeVisible((v) => !v);
   }, [searchHighlight, audio.isActive]);
 
+  const renderHifzMask = (page: number) => {
+    if (hifz.layout?.page !== page) {
+      // Garder le texte couvert pendant le pli et le chargement du masque.
+      return <View style={[StyleSheet.absoluteFillObject, { backgroundColor: bg }]} />;
+    }
+
+    return (
+      <HifzMaskOverlay
+        layout={hifz.layout}
+        width={mushafSize.width}
+        height={mushafSize.height}
+        hiddenWordIds={hifz.state.hiddenWordIds}
+        mistakeWordIds={hifz.state.mistakeWordIds}
+        hideAyahNumbers={hifz.state.hideAyahNumbers}
+        appearance={pageAppearance}
+      />
+    );
+  };
+
   return (
     <View style={[styles.container, { backgroundColor: bg }]}>
       {chromeVisible ? (
@@ -328,32 +365,19 @@ export default function QuranReaderScreen() {
           appearance={pageAppearance}
           onPageIndexChange={onPageIndexChange}
           onTap={onMushafTap}
-          overlay={
-            <>
-              {hifz.state.active ? (
-                <HifzMaskOverlay
-                  layout={hifz.layout}
-                  width={mushafSize.width}
-                  height={mushafSize.height}
-                  hiddenWordIds={hifz.state.hiddenWordIds}
-                  mistakeWordIds={hifz.state.mistakeWordIds}
-                  ayahEndWordIds={hifz.state.ayahEndWordIds}
-                  hideAyahNumbers={hifz.state.hideAyahNumbers}
-                  appearance={pageAppearance}
-                />
-              ) : null}
-              {activeHighlight && !hifz.state.active ? (
-                <HighlightOverlay
-                  layout={wordLayout}
-                  wordIds={activeHighlight.wordIds}
-                  surah={activeHighlight.surah}
-                  ayah={activeHighlight.ayah}
-                  width={mushafSize.width}
-                  height={mushafSize.height}
-                />
-              ) : null}
-            </>
+          renderPageOverlay={
+            hifz.state.active && hifz.state.phase !== 'error' ? renderHifzMask : undefined
           }
+          overlay={activeHighlight && !hifz.state.active ? (
+            <HighlightOverlay
+              layout={wordLayout?.page === currentPage ? wordLayout : null}
+              wordIds={activeHighlight.wordIds}
+              surah={activeHighlight.surah}
+              ayah={activeHighlight.ayah}
+              width={mushafSize.width}
+              height={mushafSize.height}
+            />
+          ) : null}
         />
       </View>
 
@@ -404,22 +428,20 @@ export default function QuranReaderScreen() {
             talqinPassageLen={audio.talqinPassageLen}
             talqinCycle={audio.talqinCycle}
             talqinRepeatTotal={audio.talqinRepeatTotal}
-            onSeekProgress={audio.seekProgress}
+            onSeekProgress={(progress) => {
+              void audio.seekProgress(progress).catch(reportAudioError);
+            }}
             onPlayPause={() => {
-              void audio.togglePlayPause().catch((err: unknown) => {
-                const msg =
-                  err instanceof Error ? err.message : 'فشل تشغيل الملف الصوتي';
-                Alert.alert('خطأ', msg);
-              });
+              void audio.togglePlayPause().catch(reportAudioError);
             }}
             onStop={() => {
               void audio.stop();
             }}
             onNextAyah={() => {
-              void audio.nextAyah();
+              void audio.nextAyah().catch(reportAudioError);
             }}
             onPreviousAyah={() => {
-              void audio.previousAyah();
+              void audio.previousAyah().catch(reportAudioError);
             }}
             onToggleRepeat={audio.toggleRepeatAyah}
             onCycleSpeed={() => {

@@ -5,18 +5,18 @@ export const Colors = {
   light: {
     text: '#1A1A1A',
     background: AppColors.pageBackground,
-    tint: AppColors.headerBlue,
-    icon: AppColors.headerBlue,
+    tint: AppColors.brand,
+    icon: AppColors.brand,
     tabIconDefault: '#687076',
-    tabIconSelected: AppColors.headerBlue,
+    tabIconSelected: AppColors.brand,
   },
   dark: {
     text: '#F5EFE4',
     background: '#121212',
-    tint: AppColors.headerBlue,
+    tint: AppColors.brandOnDark,
     icon: '#fff',
     tabIconDefault: '#9BA1A6',
-    tabIconSelected: AppColors.headerBlue,
+    tabIconSelected: AppColors.brandOnDark,
   },
 };
 

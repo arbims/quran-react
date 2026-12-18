@@ -11,17 +11,17 @@
     "androidStatusBar": {
       "hidden": true,
       "translucent": true,
-      "backgroundColor": "#ffffff"
+      "backgroundColor": "#EEEEEF"
     },
     "androidNavigationBar": {
-      "visible": false
+      "barStyle": "light-content",
+      "backgroundColor": "#2A2A2A",
+      "enforceContrast": false
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
-        "foregroundImage": "./assets/icon.png",
-        "backgroundImage": "./assets/icon.png",
-        "monochromeImage": "./assets/icon.png"
+        "backgroundColor": "#44572C",
+        "foregroundImage": "./assets/icon.png"
       },
       "edgeToEdgeEnabled": true,
       "predictiveBackGestureEnabled": false,
@@ -47,14 +47,16 @@
           "image": "./assets/icon.png",
           "imageWidth": 200,
           "resizeMode": "contain",
-          "backgroundColor": "#E6F4FE",
-          "dark": {
-            "backgroundColor": "#E6F4FE"
-          }
+          "backgroundColor": "#EEEEEF"
         }
       ],
       "expo-font",
-      "expo-audio",
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "يُستخدم الميكروفون لمتابعة قراءتك في مساعد الحفظ."
+        }
+      ],
       [
         "expo-av",
         {
@@ -81,7 +83,11 @@
     },
     "owner": "elarbims",
     "ios": {
-      "bundleIdentifier": "com.quran.hafs"
+      "supportsTablet": true,
+      "bundleIdentifier": "com.quran.hafs",
+      "infoPlist": {
+        "UIBackgroundModes": ["audio"]
+      }
     }
   }
 }

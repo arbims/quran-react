@@ -10,10 +10,34 @@ export type Reciter = {
   country?: string;
 };
 
-/** Même récitation que l'ancien paquet audio de l'application حفص. */
-export const DEFAULT_RECITER_ID = 'shuraim';
+/** Récitateurs Hafs المجوّد avec minutages embarqués (alignés sur l'audio MP3Quran). */
+export const HAFS_MUJAWWAD_RECITER: Reciter = {
+  id: 'abdulbasit-mujawwad',
+  name: 'Abdul Basit Abdul Samad (Mujawwad)',
+  nameAr: 'عبدالباسط عبدالصمد (المجوّد)',
+  server: 'https://cdn.mp3quran.net/audio/abdulbasit-abdulsamad/r1/',
+  moshafId: 51,
+};
+
+export const HAFS_HUSARY_MUJAWWAD_RECITER: Reciter = {
+  id: 'husary-mujawwad',
+  name: 'Mahmoud Khalil Al-Husary (Mujawwad)',
+  nameAr: 'محمود خليل الحصري (المجوّد)',
+  server: 'https://cdn.mp3quran.net/audio/mahmoud-husary/r2/',
+  moshafId: 119,
+};
+
+/** IDs pour lesquels `loadAyahTimings` utilise les JSON embarqués, pas l'API mp3quran. */
+export const EMBEDDED_TIMING_RECITER_IDS = new Set<string>([
+  HAFS_MUJAWWAD_RECITER.id,
+  HAFS_HUSARY_MUJAWWAD_RECITER.id,
+]);
+
+export const DEFAULT_RECITER_ID = HAFS_MUJAWWAD_RECITER.id;
 
 export const RECITERS: Reciter[] = [
+  HAFS_MUJAWWAD_RECITER,
+  HAFS_HUSARY_MUJAWWAD_RECITER,
   {
     id: 'shuraim',
     name: 'Saud Al-Shuraim',
@@ -51,8 +75,8 @@ export const RECITERS: Reciter[] = [
   },
   {
     id: 'abdulbasit',
-    name: 'Abdul Basit Abdul Samad',
-    nameAr: 'عبدالباسط عبدالصمد',
+    name: 'Abdul Basit Abdul Samad (Murattal)',
+    nameAr: 'عبدالباسط عبدالصمد (المرتّل)',
     server: 'https://cdn.mp3quran.net/audio/abdulbasit-abdulsamad/r3/',
     moshafId: 53,
   },

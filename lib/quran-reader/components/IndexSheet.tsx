@@ -64,7 +64,7 @@ export function IndexSheet({ visible, onClose, onGoToPage }: Props) {
           <View style={styles.handle} />
           <View style={styles.header}>
             <TouchableOpacity onPress={onClose} hitSlop={8}>
-              <Ionicons name="close" size={28} color={AppColors.headerBlue} />
+              <Ionicons name="close" size={28} color={AppColors.brand} />
             </TouchableOpacity>
             <View style={styles.headerCenter}>
               <Text style={styles.title}>الفهرس</Text>
@@ -99,7 +99,7 @@ export function IndexSheet({ visible, onClose, onGoToPage }: Props) {
                 style={styles.search}
                 textAlign="right"
               />
-              <Ionicons name="search" size={20} color={AppColors.headerBlue} style={styles.searchIcon} />
+              <Ionicons name="search" size={20} color={AppColors.brand} style={styles.searchIcon} />
             </View>
           ) : null}
 
@@ -188,19 +188,19 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   title: {
-    color: AppColors.headerBlue,
+    color: AppColors.brand,
     fontSize: 22,
     fontWeight: '700',
   },
   subtitle: {
-    color: 'rgba(43,93,182,0.75)',
+    color: AppColors.brandMuted,
     fontSize: 13,
   },
   headerIcon: {
     width: 44,
     height: 44,
     borderRadius: 10,
-    backgroundColor: AppColors.headerBlue,
+    backgroundColor: AppColors.brand,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -226,7 +226,7 @@ const styles = StyleSheet.create({
     fontSize: 14,
   },
   segmentTextActive: {
-    color: AppColors.headerBlueDark,
+    color: AppColors.brandDark,
   },
   searchWrap: {
     marginHorizontal: 16,
@@ -265,7 +265,7 @@ const styles = StyleSheet.create({
   rowTitle: {
     flex: 1,
     textAlign: 'center',
-    color: AppColors.headerBlueDark,
+    color: AppColors.brandDark,
     fontSize: 16,
     fontWeight: '600',
     writingDirection: 'rtl',
@@ -288,13 +288,13 @@ const styles = StyleSheet.create({
     height: 36,
     borderRadius: 18,
     borderWidth: 1.5,
-    borderColor: AppColors.headerBlue,
+    borderColor: AppColors.brand,
     backgroundColor: '#fff',
     alignItems: 'center',
     justifyContent: 'center',
   },
   numCircleText: {
-    color: AppColors.headerBlue,
+    color: AppColors.brand,
     fontWeight: '700',
     fontSize: 13,
   },

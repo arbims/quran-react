@@ -34,7 +34,7 @@ export function HifzSessionBar({ state, onStop, onRetry }: Props) {
     ? '#FF5252'
     : error
       ? '#C62828'
-      : AppColors.headerBlue;
+      : AppColors.brand;
 
   return (
     <View
@@ -124,12 +124,12 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
   },
   retryText: {
-    color: AppColors.headerBlue,
+    color: AppColors.brand,
     fontWeight: '700',
     fontSize: 14,
   },
   stopBtn: {
-    backgroundColor: AppColors.headerBlue,
+    backgroundColor: AppColors.brand,
     borderRadius: 8,
     paddingHorizontal: 12,
     paddingVertical: 8,

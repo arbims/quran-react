@@ -75,7 +75,7 @@ export function HifzSetupSheet({
 
           <View style={styles.header}>
             <TouchableOpacity onPress={onClose} hitSlop={10}>
-              <Ionicons name="close" size={26} color={AppColors.headerBlue} />
+              <Ionicons name="close" size={26} color={AppColors.brand} />
             </TouchableOpacity>
             <View style={styles.headerText}>
               <Text style={styles.title}>مساعد الحفظ (تجريبي)</Text>
@@ -86,7 +86,7 @@ export function HifzSetupSheet({
             <Ionicons
               name="bulb-outline"
               size={28}
-              color={AppColors.headerBlue}
+              color={AppColors.brand}
             />
           </View>
 
@@ -192,7 +192,7 @@ export function HifzSetupSheet({
             <View style={styles.switchRow}>
               <View style={{ flex: 1 }}>
                 <Text style={styles.switchTitle}>إخفاء أرقام الآيات</Text>
-                <Text style={styles.switchSub}>تبقى البسملة ظاهرة دائماً</Text>
+                <Text style={styles.switchSub}>تبقى البسملة غير المرقّمة ظاهرة</Text>
               </View>
               <Switch
                 value={state.hideAyahNumbers}
@@ -202,7 +202,7 @@ export function HifzSetupSheet({
                   true: AppColors.fahrasTabSelected,
                 }}
                 thumbColor={
-                  state.hideAyahNumbers ? AppColors.headerBlue : '#f4f3f4'
+                  state.hideAyahNumbers ? AppColors.brand : '#f4f3f4'
                 }
               />
             </View>
@@ -272,7 +272,7 @@ function HowRow({
 }) {
   return (
     <View style={styles.howRow}>
-      <Ionicons name={icon} size={20} color={AppColors.headerBlue} />
+      <Ionicons name={icon} size={20} color={AppColors.brand} />
       <Text style={styles.howText}>{text}</Text>
     </View>
   );
@@ -315,7 +315,7 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 20,
     fontWeight: '800',
-    color: AppColors.headerBlueDark,
+    color: AppColors.brandDark,
     textAlign: 'right',
     writingDirection: 'rtl',
   },
@@ -377,7 +377,7 @@ const styles = StyleSheet.create({
     color: '#555',
   },
   segTextSelected: {
-    color: AppColors.headerBlueDark,
+    color: AppColors.brandDark,
   },
   hint: {
     marginTop: 8,
@@ -409,7 +409,7 @@ const styles = StyleSheet.create({
     marginTop: 4,
     fontSize: 15,
     fontWeight: '700',
-    color: AppColors.headerBlueDark,
+    color: AppColors.brandDark,
     textAlign: 'right',
     writingDirection: 'rtl',
   },
@@ -470,7 +470,7 @@ const styles = StyleSheet.create({
     marginTop: 4,
     height: 48,
     borderRadius: 12,
-    backgroundColor: AppColors.headerBlue,
+    backgroundColor: AppColors.brand,
     flexDirection: 'row-reverse',
     alignItems: 'center',
     justifyContent: 'center',

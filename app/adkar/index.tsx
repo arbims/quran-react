@@ -47,12 +47,12 @@ export default function AdkarHubScreen() {
             style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}
             onPress={() => router.push(`/adkar/${cat.id}` as Href)}
           >
-            <Ionicons name={cat.icon} size={28} color={AppColors.headerBlue} />
+            <Ionicons name={cat.icon} size={28} color={AppColors.brand} />
             <View style={styles.cardText}>
               <Text style={styles.cardTitle}>{cat.titleAr}</Text>
               <Text style={styles.cardSub}>{cat.subtitleAr}</Text>
             </View>
-            <Ionicons name="chevron-back" size={22} color={AppColors.headerBlue} />
+            <Ionicons name="chevron-back" size={22} color={AppColors.brand} />
           </Pressable>
         ))}
       </ScrollView>
@@ -66,7 +66,7 @@ const styles = StyleSheet.create({
     backgroundColor: BG,
   },
   appBar: {
-    backgroundColor: AppColors.headerBlue,
+    backgroundColor: AppColors.brand,
     flexDirection: 'row-reverse',
     alignItems: 'center',
     paddingHorizontal: 8,

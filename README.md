@@ -25,6 +25,41 @@ In the output, you'll find options to open the app in a
 
 You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
 
+## Coordonnées du mushaf Hafs Tajwid
+
+Le surlignage audio et le masque de mémorisation utilisent les rectangles de
+`assets/word_data/pages_gz`, dans le repère des JPEG embarqués. Les coordonnées
+de référence de [Quran Pages](https://github.com/noureddin/quran-pages) (CC0)
+sont recalées sur les scans Dar-ul-Ma'refa de l’application. Les images du
+référentiel servent au calcul et ne sont pas incluses dans l’application.
+
+Après une régénération du texte et des identifiants par `scripts/build-hafs-layouts.py`,
+relancer `python3 scripts/align-hafs-layouts.py --write` (NumPy, Pillow et SciPy).
+Ce deuxième script conserve les identifiants utilisés par l’index de recherche.
+Pour contrôler une page sans modifier les données : `python3 scripts/align-hafs-layouts.py 604 --preview /tmp/hafs-preview`.
+Tests : `node --test scripts/test-hafs-*.cjs`.
+
+## Audio Hafs Mujawwad
+
+L'édition par défaut est **Abdul Basit Abdul Samad – حفص، المصحف المجوّد**
+(MP3Quran `51`, `r1`). **Al-Husary المجوّد** (`119`, `r2`) partage le même
+schéma de minutages embarqués. L'édition Murattal (`53`, `r3`) reste
+disponible et les préférences existantes sont conservées.
+
+Les minutages des 6 236 versets Mujawwad sont embarqués et associés à cette
+édition uniquement. Ils proviennent de
+[Quran word timings on mp3quran.net recordings](https://huggingface.co/datasets/voltarostudio/quran-word-timings-mp3quran)
+par voltarostudio ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)),
+convertis en JSON par `python3 scripts/import-hafs-mujawwad-timings.py`
+(toutes les éditions) ou `… husary` / `… abdulbasit` pour une seule.
+
+Le mode **مساعد الحفظ** utilise la reconnaissance vocale native
+(`expo-speech-recognition`, ar-SA). Pour une précision Hafs sur appareil,
+les modèles spécialisés type [muhdur/tilawi-fastconformer-quran](https://huggingface.co/muhdur/tilawi-fastconformer-quran)
+ou [Muno459/fastconformer-quran](https://huggingface.co/Muno459/fastconformer-quran)
+restent une évolution possible ; le mushaf et le masque sont calés sur les
+JPEG Tajwid embarqués (`align-hafs-layouts.py`).
+
 ## Get a fresh project
 
 When you're ready, run:

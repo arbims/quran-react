@@ -92,7 +92,7 @@ export function SearchSheet({ visible, onClose, onOpenAyah, onOpenSurah }: Props
           <View style={styles.handle} />
           <View style={styles.header}>
             <TouchableOpacity onPress={onClose} hitSlop={8}>
-              <Ionicons name="close" size={28} color={AppColors.headerBlue} />
+              <Ionicons name="close" size={28} color={AppColors.brand} />
             </TouchableOpacity>
             <View style={styles.headerCenter}>
               <Text style={styles.title}>البحث</Text>
@@ -113,12 +113,12 @@ export function SearchSheet({ visible, onClose, onOpenAyah, onOpenSurah }: Props
               textAlign="right"
               autoFocus
             />
-            <Ionicons name="search" size={20} color={AppColors.headerBlue} style={styles.searchIcon} />
+            <Ionicons name="search" size={20} color={AppColors.brand} style={styles.searchIcon} />
           </View>
 
           {loadingIndex ? (
             <View style={styles.center}>
-              <ActivityIndicator color={AppColors.headerBlue} size="large" />
+              <ActivityIndicator color={AppColors.brand} size="large" />
             </View>
           ) : hasAyah ? (
             <FlatList
@@ -127,7 +127,7 @@ export function SearchSheet({ visible, onClose, onOpenAyah, onOpenSurah }: Props
               keyboardShouldPersistTaps="handled"
               ListHeaderComponent={
                 searching ? (
-                  <ActivityIndicator style={{ marginVertical: 8 }} color={AppColors.headerBlue} />
+                  <ActivityIndicator style={{ marginVertical: 8 }} color={AppColors.brand} />
                 ) : (
                   <Text style={styles.section}>آيات</Text>
                 )
@@ -162,7 +162,7 @@ export function SearchSheet({ visible, onClose, onOpenAyah, onOpenSurah }: Props
               keyboardShouldPersistTaps="handled"
               ListHeaderComponent={
                 searching ? (
-                  <ActivityIndicator style={{ marginVertical: 8 }} color={AppColors.headerBlue} />
+                  <ActivityIndicator style={{ marginVertical: 8 }} color={AppColors.brand} />
                 ) : (
                   <Text style={styles.section}>السور</Text>
                 )
@@ -220,13 +220,13 @@ const styles = StyleSheet.create({
     paddingBottom: 8,
   },
   headerCenter: { flex: 1, alignItems: 'center' },
-  title: { color: AppColors.headerBlue, fontSize: 22, fontWeight: '700' },
-  subtitle: { color: 'rgba(43,93,182,0.75)', fontSize: 13 },
+  title: { color: AppColors.brand, fontSize: 22, fontWeight: '700' },
+  subtitle: { color: AppColors.brandMuted, fontSize: 13 },
   headerIcon: {
     width: 44,
     height: 44,
     borderRadius: 10,
-    backgroundColor: AppColors.headerBlue,
+    backgroundColor: AppColors.brand,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -251,7 +251,7 @@ const styles = StyleSheet.create({
   section: {
     paddingHorizontal: 16,
     paddingVertical: 8,
-    color: AppColors.headerBlueDark,
+    color: AppColors.brandDark,
     fontWeight: '700',
     fontSize: 14,
     textAlign: 'right',
@@ -291,7 +291,7 @@ const styles = StyleSheet.create({
   rowTitle: {
     flex: 1,
     textAlign: 'center',
-    color: AppColors.headerBlueDark,
+    color: AppColors.brandDark,
     fontSize: 16,
     fontWeight: '600',
     writingDirection: 'rtl',
@@ -310,10 +310,10 @@ const styles = StyleSheet.create({
     height: 36,
     borderRadius: 18,
     borderWidth: 1.5,
-    borderColor: AppColors.headerBlue,
+    borderColor: AppColors.brand,
     backgroundColor: '#fff',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  numCircleText: { color: AppColors.headerBlue, fontWeight: '700', fontSize: 13 },
+  numCircleText: { color: AppColors.brand, fontWeight: '700', fontSize: 13 },
 });

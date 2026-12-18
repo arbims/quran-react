@@ -9,27 +9,19 @@ import type { AyahTiming } from './ayahTimingRepository';
  * sinon le lecteur enchaîne les versets et change de sourate trop tôt.
  */
 
-export const BASMALA_GAP_MS = 500;
 const POSITION_SLACK_MS = 800;
 const BACKWARD_GLITCH_MS = 400;
 const SEEK_LAND_MS = 900;
-const OVERSHOOT_MIN_MS = 280;
-const OVERSHOOT_MAX_MS = 1500;
-const COMPLETE_EPS_MS = 40;
 
 export type PlaybackWindow = {
   start: number;
   end: number;
-  advanceAt: number;
 };
 
-/** Sourate 1 : la basmala EST le verset 1. Sourate 9 : pas de basmala. */
-export function surahHasLeadingBasmala(surah: number): boolean {
-  return surah !== 1 && surah !== 9;
-}
-
-function switchAt(timing: AyahTiming): number {
-  return timing.advanceAt ?? timing.end;
+function switchAt(timing: AyahTiming, next?: AyahTiming): number {
+  // `end` est la fin du verset courant, pas le début du suivant :
+  // les fichiers MP3Quran peuvent laisser un silence entre les deux.
+  return next ? Math.min(timing.advanceAt ?? next.start, next.start) : timing.end;
 }
 
 /** Rend les segments monotones. `advance` ne dépasse jamais le verset suivant. */
@@ -37,8 +29,9 @@ export function correctTimings(timings: AyahTiming[]): AyahTiming[] {
   const sorted = timings
     .filter(
       (t) =>
-        t.ayah >= 1 &&
+        Number.isInteger(t.ayah) && t.ayah >= 1 &&
         Number.isFinite(t.start) &&
+        t.start >= 0 &&
         Number.isFinite(t.end) &&
         t.end > t.start
     )
@@ -55,92 +48,37 @@ export function correctTimings(timings: AyahTiming[]): AyahTiming[] {
       advance <= t.start ||
       advance > t.end
     ) {
-      advance = t.end;
+      advance = undefined;
     }
     out.push({
       ayah: t.ayah,
       start: Math.trunc(t.start),
       end: Math.trunc(t.end),
-      advanceAt: Math.trunc(advance),
+      advanceAt: advance == null ? undefined : Math.trunc(advance),
     });
   }
 
   for (let i = 0; i < out.length; i++) {
     const timing = out[i];
     const next = out[i + 1];
-    if (next && timing.advanceAt! > next.start) {
-      timing.advanceAt = next.start;
-    }
-    if (timing.advanceAt! <= timing.start) {
-      const cap = next ? Math.min(timing.end, next.start) : timing.end;
-      timing.advanceAt = cap > timing.start ? cap : timing.end;
-    }
+    if (next && next.start <= timing.start) return [];
   }
   return out;
 }
 
-/**
- * TimingFix (com.dhibi.mushaf.qaloon.tunisian) : le `end` du dernier verset
- * est souvent avant la fin réelle du MP3 (0,4–2,5 s). On l'aligne sur la
- * durée du fichier pour ne pas couper la dernière ayah — bug intermittent
- * selon les sourates / récitateurs.
- */
-export function applyTimingFix(
-  timings: AyahTiming[],
-  durationMs: number
-): AyahTiming[] {
-  if (timings.length === 0 || !(durationMs > 0)) return timings;
-  const last = timings[timings.length - 1];
-  if (durationMs <= last.end + 20) return timings;
-  const fixedEnd = Math.trunc(durationMs);
-  return timings.map((t, i) =>
-    i === timings.length - 1
-      ? { ...t, end: fixedEnd, advanceAt: fixedEnd }
-      : t
-  );
-}
-
 export function windowForAyah(
   timings: AyahTiming[],
-  surah: number,
   ayah: number,
   durationMs: number
-): PlaybackWindow {
-  const exact = timings.find((t) => t.ayah === ayah);
-  if (exact) {
-    const includeBasmala =
-      ayah === 1 &&
-      surahHasLeadingBasmala(surah) &&
-      exact.start > BASMALA_GAP_MS;
-    const isLast =
-      timings.length > 0 && timings[timings.length - 1].ayah === ayah;
-    // Dernier verset : étendre jusqu'à la durée MP3 si TimingFix pas encore appliqué.
-    const end =
-      isLast && durationMs > exact.end ? Math.trunc(durationMs) : exact.end;
-    return {
-      start: includeBasmala ? 0 : exact.start,
-      end,
-      advanceAt: isLast ? end : switchAt(exact),
-    };
-  }
-
-  const next = timings.find((t) => t.ayah > ayah);
-  const prev = [...timings].reverse().find((t) => t.ayah < ayah);
-  const start = prev
-    ? prev.end
-    : ayah === 1 && surahHasLeadingBasmala(surah)
-      ? 0
-      : 0;
+): PlaybackWindow | null {
+  const index = timings.findIndex((t) => t.ayah === ayah);
+  if (index < 0) return null;
+  const timing = timings[index];
+  const next = timings[index + 1];
   const end = next
-    ? next.start
-    : durationMs > start
-      ? durationMs
-      : start;
-  return {
-    start,
-    end,
-    advanceAt: end > start ? end : start,
-  };
+    ? Math.min(timing.end, next.start)
+    : durationMs > timing.start ? Math.trunc(durationMs) : timing.end;
+  return { start: timing.start, end };
 }
 
 /** Verset qui correspond à `pos`. `null` s'il n'y a aucun minutage. */
@@ -149,43 +87,10 @@ export function ayahForPosition(
   pos: number
 ): number | null {
   if (timings.length === 0) return null;
-  const first = timings[0];
-  if (pos < switchAt(first)) {
-    if (pos < first.start && first.ayah > 1) return 1;
-    return first.ayah;
+  for (let i = 0; i + 1 < timings.length; i++) {
+    if (pos < switchAt(timings[i], timings[i + 1])) return timings[i].ayah;
   }
-
-  let current = first.ayah;
-  for (let i = 0; i < timings.length; i++) {
-    if (pos >= switchAt(timings[i])) {
-      const nxt = timings[i + 1];
-      current = nxt ? nxt.ayah : timings[i].ayah;
-    } else {
-      break;
-    }
-  }
-  return current;
-}
-
-/**
- * Recale seulement si on a un peu dépassé le début du verset suivant.
- * Un wasl (position encore avant ce début) ne provoque pas de seek.
- * Un saut de plusieurs versets non plus : l'audio est déjà là.
- */
-export function seekTargetForAdvance(
-  timings: AyahTiming[],
-  fromAyah: number,
-  toAyah: number,
-  pos: number
-): number | null {
-  if (toAyah !== fromAyah + 1) return null;
-  const target = timings.find((t) => t.ayah === toAyah);
-  if (!target) return null;
-  const overshoot = pos - target.start;
-  if (overshoot > OVERSHOOT_MIN_MS && overshoot < OVERSHOOT_MAX_MS) {
-    return target.start;
-  }
-  return null;
+  return timings[timings.length - 1].ayah;
 }
 
 export type FollowInput = {
@@ -200,6 +105,8 @@ export type FollowInput = {
   /** Durée MP3 connue (0 si encore inconnue en streaming). */
   durationMs?: number;
   repeat: boolean;
+  /** Borne inclusive d'un passage, même si un tick a sauté son début. */
+  stopAtAyah?: number;
   pendingSeek: number | null;
 };
 
@@ -257,50 +164,26 @@ export function followPlayback(input: FollowInput): FollowResult {
 
   if (input.timings.length === 0) return accepted;
 
-  const resolved = ayahForPosition(input.timings, input.pos);
-  if (resolved == null || resolved === input.ayah) {
-    const current = input.timings.find((t) => t.ayah === input.ayah);
-    const last = input.timings[input.timings.length - 1];
-    if (
-      current &&
-      last &&
-      current.ayah === last.ayah &&
-      input.pos >= current.end - COMPLETE_EPS_MS
-    ) {
-      // Timings incomplets : avancer vers le verset manquant.
-      if (input.ayah < input.ayahCount) {
-        return { ...accepted, kind: 'move', ayah: input.ayah + 1 };
-      }
-      // Dernier verset : si la durée MP3 est connue et que TimingFix n'a pas
-      // encore étendu `end`, ne pas couper — attendre TimingFix / didJustFinish.
-      const duration = input.durationMs ?? 0;
-      if (duration > 0 && current.end < duration - 100) {
-        return accepted;
-      }
-      return { ...accepted, kind: 'complete' };
+  const window = windowForAyah(input.timings, input.ayah, input.durationMs ?? 0);
+  if (window) {
+    if (input.pos >= window.end && input.repeat) {
+      return { ...accepted, kind: 'repeat', seekTo: window.start, pendingSeek: window.start };
     }
-    return accepted;
   }
 
-  if (resolved < input.ayah) return accepted;
-
-  if (input.repeat) {
-    const current = input.timings.find((t) => t.ayah === input.ayah);
-    const seekTo = current?.start ?? 0;
-    return { ...accepted, kind: 'repeat', seekTo, pendingSeek: seekTo };
+  const stop = input.stopAtAyah;
+  if (stop != null) {
+    const stopWindow = windowForAyah(input.timings, stop, input.durationMs ?? 0);
+    if (stopWindow && input.pos >= stopWindow.end) {
+      return { ...accepted, kind: 'complete', ayah: stop };
+    }
   }
-
-  const seekTo = seekTargetForAdvance(
-    input.timings,
-    input.ayah,
-    resolved,
-    input.pos
-  );
-  return {
-    ...accepted,
-    kind: 'move',
-    ayah: resolved,
-    seekTo,
-    pendingSeek: seekTo,
-  };
+  if (input.ayah === input.ayahCount && input.durationMs && input.pos >= input.durationMs) {
+    return { ...accepted, kind: 'complete' };
+  }
+  const resolved = ayahForPosition(input.timings, input.pos);
+  // En lecture continue, le MP3 défile déjà à sa position réelle : aucun seek.
+  return resolved != null && resolved > input.ayah
+    ? { ...accepted, kind: 'move', ayah: resolved }
+    : accepted;
 }

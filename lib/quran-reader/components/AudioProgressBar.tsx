@@ -222,12 +222,12 @@ export function AudioProgressBar({
 
       <View style={styles.controls}>
         <TouchableOpacity onPress={onStop} style={styles.iconBtn} hitSlop={8}>
-          <Ionicons name="stop" size={26} color={AppColors.headerBlueDark} />
+          <Ionicons name="stop" size={26} color={AppColors.brandDark} />
         </TouchableOpacity>
 
         {/* RTL mushaf : skip_next = ayah précédente visuelle */}
         <TouchableOpacity onPress={onPreviousAyah} style={styles.iconBtn} hitSlop={8}>
-          <Ionicons name="play-skip-forward" size={26} color={AppColors.headerBlueDark} />
+          <Ionicons name="play-skip-forward" size={26} color={AppColors.brandDark} />
         </TouchableOpacity>
 
         <TouchableOpacity
@@ -248,14 +248,14 @@ export function AudioProgressBar({
         </TouchableOpacity>
 
         <TouchableOpacity onPress={onNextAyah} style={styles.iconBtn} hitSlop={8}>
-          <Ionicons name="play-skip-back" size={26} color={AppColors.headerBlueDark} />
+          <Ionicons name="play-skip-back" size={26} color={AppColors.brandDark} />
         </TouchableOpacity>
 
         <TouchableOpacity onPress={onToggleRepeat} style={styles.iconBtn} hitSlop={8}>
           <Ionicons
             name={repeatAyah ? 'repeat' : 'repeat-outline'}
             size={24}
-            color={repeatAyah ? AppColors.headerBlue : AppColors.headerBlueDark}
+            color={repeatAyah ? AppColors.brand : AppColors.brandDark}
           />
         </TouchableOpacity>
 
@@ -276,7 +276,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingBottom: 8,
     borderRadius: 16,
-    backgroundColor: '#E8F1FA',
+    backgroundColor: AppColors.brandSoft,
     zIndex: 1000,
     elevation: 12,
     shadowColor: '#000',
@@ -322,7 +322,7 @@ const styles = StyleSheet.create({
   track: {
     height: 3,
     borderRadius: 2,
-    backgroundColor: 'rgba(43,93,182,0.2)',
+    backgroundColor: AppColors.brandPressed,
     position: 'relative',
     overflow: 'visible',
   },
@@ -331,7 +331,7 @@ const styles = StyleSheet.create({
     left: 0,
     top: 0,
     bottom: 0,
-    backgroundColor: AppColors.headerBlue,
+    backgroundColor: AppColors.brand,
     borderRadius: 2,
   },
   thumb: {
@@ -340,7 +340,7 @@ const styles = StyleSheet.create({
     width: 12,
     height: 12,
     borderRadius: 6,
-    backgroundColor: AppColors.headerBlue,
+    backgroundColor: AppColors.brand,
     marginLeft: -6,
   },
   controls: {
@@ -356,7 +356,7 @@ const styles = StyleSheet.create({
     width: 52,
     height: 52,
     borderRadius: 26,
-    backgroundColor: AppColors.headerBlue,
+    backgroundColor: AppColors.brand,
     alignItems: 'center',
     justifyContent: 'center',
     elevation: 2,
@@ -369,6 +369,6 @@ const styles = StyleSheet.create({
   speedText: {
     fontSize: 14,
     fontWeight: '700',
-    color: AppColors.headerBlueDark,
+    color: AppColors.brandDark,
   },
 });

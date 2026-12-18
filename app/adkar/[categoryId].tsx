@@ -98,12 +98,12 @@ const styles = StyleSheet.create({
     writingDirection: 'rtl',
   },
   backLink: {
-    color: AppColors.headerBlue,
+    color: AppColors.brand,
     fontSize: 16,
     fontWeight: '600',
   },
   appBar: {
-    backgroundColor: AppColors.headerBlue,
+    backgroundColor: AppColors.brand,
     flexDirection: 'row-reverse',
     alignItems: 'center',
     paddingHorizontal: 8,
@@ -143,20 +143,20 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   badge: {
-    backgroundColor: 'rgba(43,93,182,0.12)',
+    backgroundColor: AppColors.brandWash,
     borderRadius: 20,
     paddingHorizontal: 10,
     paddingVertical: 4,
   },
   badgeText: {
-    color: AppColors.headerBlue,
+    color: AppColors.brand,
     fontWeight: '700',
     fontSize: 13,
   },
   reference: {
     flex: 1,
     fontSize: 12,
-    color: AppColors.headerBlue,
+    color: AppColors.brand,
     fontWeight: '600',
     textAlign: 'left',
     writingDirection: 'rtl',

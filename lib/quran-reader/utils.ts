@@ -1,3 +1,5 @@
+import { catalogHizb } from '@/data/catalog';
+
 import { FIRST_PAGE, LAST_PAGE } from './constants';
 import { getQuranPageSource } from './data';
 import { surahStartPages } from './surahStartPages';
@@ -110,13 +112,10 @@ export const getPageSide = (pageNumber: number): 'left' | 'right' => {
   return pageNumber % 2 === 0 ? 'left' : 'right';
 };
 
-/**
- * Calcule le numéro du hizb (حزب) pour une page donnée
- * Le Coran est divisé en 60 hizb, chaque hizb correspondant approximativement à 10 pages
- */
+/** Numéro du dernier hizb (حزب) commençant au plus tard sur cette page. */
 export const getHizbForPage = (pageNumber: number): number => {
-  // Mushaf حفص : pages 1 à 604. Chaque hizb correspond à environ 10 pages.
-  // Formule: hizb = ceil((page - 1) / 10), limité entre 1 et 60
-  const hizb = Math.ceil((pageNumber - 1) / 10);
-  return Math.min(Math.max(hizb, 1), 60);
+  for (let i = catalogHizb.length - 1; i >= 0; i--) {
+    if (catalogHizb[i].startPage <= pageNumber) return catalogHizb[i].number;
+  }
+  return 1;
 };

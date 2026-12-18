@@ -119,7 +119,7 @@ function squarePath(cx: number, cy: number, r: number, rot: number) {
 
 const styles = StyleSheet.create({
   bar: {
-    backgroundColor: AppColors.headerBlue,
+    backgroundColor: AppColors.brand,
     overflow: 'hidden',
     zIndex: 20,
   },

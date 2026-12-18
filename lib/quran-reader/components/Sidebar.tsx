@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import React from 'react';
 import { Animated, FlatList, ScrollView, StyleSheet, Switch, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
+import { AppColors } from '../theme/appColors';
 import { SIDEBAR_WIDTH, SIDEBAR_WIDTH_LANDSCAPE } from '../constants';
 import { findPageIndexForSurah, getHizbForPage, reversedQuranPages } from '../utils';
 
@@ -75,7 +76,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   return (
     <Animated.View style={[styles.sidebarContainer, { width: sidebarWidth, transform: [{ translateX: slideAnim }] }]}>
       <LinearGradient
-        colors={['#3F5FE8', '#5B7FFF', '#3F5FE8']}
+        colors={AppColors.chromeGradient}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
         style={[

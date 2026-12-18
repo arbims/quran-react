@@ -80,13 +80,13 @@ export function SavedPagesSheet({
           <View style={styles.handle} />
           <View style={styles.header}>
             <TouchableOpacity onPress={onClose}>
-              <Ionicons name="close" size={26} color={AppColors.headerBlue} />
+              <Ionicons name="close" size={26} color={AppColors.brand} />
             </TouchableOpacity>
             <TouchableOpacity onPress={confirmDeleteSelected} disabled={pages.length === 0}>
               <Ionicons
                 name={selecting ? 'trash' : 'checkbox-outline'}
                 size={24}
-                color={pages.length === 0 ? '#aaa' : AppColors.headerBlue}
+                color={pages.length === 0 ? '#aaa' : AppColors.brand}
               />
             </TouchableOpacity>
             <View style={styles.headerCenter}>
@@ -140,13 +140,13 @@ export function SavedPagesSheet({
                   </View>
                   {!selecting ? (
                     <TouchableOpacity onPress={() => onEdit(item)} hitSlop={8}>
-                      <Ionicons name="create-outline" size={22} color={AppColors.headerBlue} />
+                      <Ionicons name="create-outline" size={22} color={AppColors.brand} />
                     </TouchableOpacity>
                   ) : (
                     <Ionicons
                       name={isSelected ? 'checkbox' : 'square-outline'}
                       size={22}
-                      color={AppColors.headerBlue}
+                      color={AppColors.brand}
                     />
                   )}
                 </TouchableOpacity>
@@ -189,16 +189,16 @@ const styles = StyleSheet.create({
   },
   headerCenter: { flex: 1, alignItems: 'center' },
   title: {
-    color: AppColors.headerBlue,
+    color: AppColors.brand,
     fontSize: 20,
     fontWeight: '700',
   },
   subtitle: {
-    color: 'rgba(43,93,182,0.75)',
+    color: AppColors.brandMuted,
     fontSize: 13,
   },
   cancelSelect: {
-    color: AppColors.headerBlue,
+    color: AppColors.brand,
     fontWeight: '600',
     paddingHorizontal: 8,
   },

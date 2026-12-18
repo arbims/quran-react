@@ -6,6 +6,7 @@ import React, { useEffect } from 'react';
 import { StatusBar, View } from 'react-native';
 
 import { FIRST_PAGE, LAST_PAGE, LAST_READ_KEY } from '@/lib/quran-reader/constants';
+import { AppColors } from '@/lib/quran-reader/theme/appColors';
 
 export default function HomeScreen() {
   const router = useRouter();
@@ -13,7 +14,7 @@ export default function HomeScreen() {
   useEffect(() => {
     NavigationBar.setVisibilityAsync('hidden').catch(() => undefined);
     StatusBar.setBarStyle('dark-content');
-    StatusBar.setBackgroundColor?.('#FFFFFF');
+    StatusBar.setBackgroundColor?.(AppColors.splashBackground);
     SplashScreen.setOptions({ duration: 0, fade: false });
 
     let cancelled = false;
@@ -32,7 +33,7 @@ export default function HomeScreen() {
         }
         const pageNum = lastRead ? Number(lastRead) : FIRST_PAGE;
         page =
-          Number.isFinite(pageNum) && pageNum >= FIRST_PAGE && pageNum <= LAST_PAGE
+          Number.isInteger(pageNum) && pageNum >= FIRST_PAGE && pageNum <= LAST_PAGE
             ? pageNum
             : FIRST_PAGE;
       } catch {
@@ -54,6 +55,5 @@ export default function HomeScreen() {
     };
   }, [router]);
 
-  // Fond blanc sous le splash natif.
-  return <View style={{ flex: 1, backgroundColor: '#FFFFFF' }} />;
+  return <View style={{ flex: 1, backgroundColor: AppColors.splashBackground }} />;
 }

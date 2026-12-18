@@ -42,6 +42,7 @@ export function useHifzSession(
   const speechRef = useRef<HifzSpeechSession | null>(null);
   const matcherRef = useRef<HifzWordMatcher | null>(null);
   const pageRef = useRef<number | null>(null);
+  const pageLoadRef = useRef<{ page: number } | null>(null);
   const advancingRef = useRef(false);
 
   stateRef.current = state;
@@ -49,6 +50,7 @@ export function useHifzSession(
 
   useEffect(() => {
     return () => {
+      pageLoadRef.current = null;
       void speechRef.current?.stop();
       speechRef.current = null;
     };
@@ -76,6 +78,7 @@ export function useHifzSession(
   }, []);
 
   const failSession = useCallback(async (message: string) => {
+    pageLoadRef.current = null;
     await speechRef.current?.stop();
     speechRef.current = null;
     matcherRef.current = null;
@@ -96,16 +99,13 @@ export function useHifzSession(
   }, []);
 
   const loadPage = useCallback(
-    async (page: number): Promise<boolean> => {
+    async (page: number): Promise<boolean | null> => {
+      const request = { page };
+      pageLoadRef.current = request;
       const nextLayout = await loadPageLayout(page);
-      if (!nextLayout) {
-        setState((prev) => ({
-          ...prev,
-          phase: 'error',
-          errorMessage: 'لا توجد بيانات كلمات لهذه الصفحة',
-        }));
-        return false;
-      }
+      if (pageLoadRef.current !== request) return null;
+      pageLoadRef.current = null;
+      if (!nextLayout) return false;
       pageRef.current = page;
       matcherRef.current = new HifzWordMatcher(
         HifzWordMatcher.fromLayout(nextLayout)
@@ -146,10 +146,8 @@ export function useHifzSession(
       const next = current + 1;
       optsRef.current.onGoToPage(next);
       const ok = await loadPage(next);
-      if (!ok) {
-        await failSession(
-          stateRef.current.errorMessage ?? 'لا توجد بيانات كلمات لهذه الصفحة'
-        );
+      if (ok === false) {
+        await failSession('لا توجد بيانات كلمات لهذه الصفحة');
       }
     } finally {
       advancingRef.current = false;
@@ -161,7 +159,7 @@ export function useHifzSession(
   );
   onPartialRef.current = (text: string, alts: string[]) => {
     const matcher = matcherRef.current;
-    if (!matcher || !stateRef.current.active) return;
+    if (!matcher || pageLoadRef.current || pageRef.current !== optsRef.current.getCurrentPage()) return;
     const best = matcher.pickBestTranscript(alts.length ? alts : [text]);
     matcher.applyPartial(best);
     publishMatcher(best);
@@ -172,7 +170,7 @@ export function useHifzSession(
   );
   onUtteranceRef.current = (text: string, alts: string[]) => {
     const matcher = matcherRef.current;
-    if (!matcher || !stateRef.current.active) return;
+    if (!matcher || pageLoadRef.current || pageRef.current !== optsRef.current.getCurrentPage()) return;
     const best = matcher.pickBestTranscript(alts.length ? alts : [text]);
     matcher.commitUtterance(best);
     publishMatcher(best);
@@ -183,6 +181,7 @@ export function useHifzSession(
 
   const stopSessionRef = useRef(async () => {});
   const stopSession = useCallback(async () => {
+    pageLoadRef.current = null;
     await speechRef.current?.stop();
     speechRef.current = null;
     matcherRef.current = null;
@@ -249,10 +248,9 @@ export function useHifzSession(
       }
 
       const loaded = await loadPage(page);
-      if (!loaded) {
-        await failSession(
-          stateRef.current.errorMessage ?? 'لا توجد بيانات كلمات لهذه الصفحة'
-        );
+      if (loaded === null) return;
+      if (loaded === false) {
+        await failSession('لا توجد بيانات كلمات لهذه الصفحة');
         return;
       }
 
@@ -287,12 +285,15 @@ export function useHifzSession(
       if (!stateRef.current.active || stateRef.current.phase !== 'listening') {
         return;
       }
-      if (pageRef.current === page) return;
+      if (pageLoadRef.current?.page === page) return;
+      if (pageRef.current === page) {
+        // L'utilisateur est revenu à la page déjà masquée pendant un chargement.
+        pageLoadRef.current = null;
+        return;
+      }
       const ok = await loadPage(page);
-      if (!ok) {
-        await failSession(
-          stateRef.current.errorMessage ?? 'لا توجد بيانات كلمات لهذه الصفحة'
-        );
+      if (ok === false) {
+        await failSession('لا توجد بيانات كلمات لهذه الصفحة');
       }
     },
     [failSession, loadPage]

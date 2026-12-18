@@ -3,8 +3,10 @@ import { StyleSheet, View } from 'react-native';
 import Svg, { Line, Rect } from 'react-native-svg';
 
 import { MushafPageCoordinateTransform } from '../word-data/coordinateTransform';
-import type { MushafWord, MushafWordLayout } from '../word-data/types';
+import type { MushafWordLayout } from '../word-data/types';
 import type { PageAppearance } from '../theme/pageAppearance';
+
+const MASK_PAD = 2;
 
 type Props = {
   layout: MushafWordLayout | null;
@@ -12,13 +14,12 @@ type Props = {
   height: number;
   hiddenWordIds: Set<string>;
   mistakeWordIds: Set<string>;
-  ayahEndWordIds: Set<string>;
   hideAyahNumbers: boolean;
   appearance?: PageAppearance;
 };
 
-/** Couleur papier (hors filtre de la page). */
-function paperColor(appearance: PageAppearance): string {
+/** Même fond que la zone mushaf (papier visible sous le masque). */
+function maskPaperColor(appearance: PageAppearance): string {
   switch (appearance) {
     case 'warm':
       return '#F3E9D1';
@@ -29,31 +30,19 @@ function paperColor(appearance: PageAppearance): string {
   }
 }
 
-function wordMaskRect(
-  word: MushafWord,
-  screen: { x: number; y: number; width: number; height: number },
-  marker: { x: number; y: number; width: number; height: number } | null
+function padRect(
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  viewW: number,
+  viewH: number
 ) {
-  let left = screen.x - 1;
-  let top = screen.y - screen.height * 0.04;
-  let right = screen.x + screen.width + 1;
-  let bottom = screen.y + screen.height + screen.height * 0.06;
-
-  if (marker) {
-    const markerRight = marker.x + marker.width;
-    const markerLeft = marker.x;
-    const centerX = screen.x + screen.width / 2;
-    if (markerRight <= centerX) {
-      left = Math.max(left, markerRight + 1);
-    } else if (markerLeft >= centerX) {
-      right = Math.min(right, markerLeft - 1);
-    }
-  }
-
-  if (right <= left) {
-    return { x: screen.x, y: screen.y, w: screen.width, h: screen.height };
-  }
-  return { x: left, y: top, w: right - left, h: bottom - top };
+  const px = Math.max(0, x - MASK_PAD);
+  const py = Math.max(0, y - MASK_PAD);
+  const right = Math.min(viewW, x + w + MASK_PAD);
+  const bottom = Math.min(viewH, y + h + MASK_PAD);
+  return { x: px, y: py, w: Math.max(0, right - px), h: Math.max(0, bottom - py) };
 }
 
 /**
@@ -65,18 +54,17 @@ export function HifzMaskOverlay({
   height,
   hiddenWordIds,
   mistakeWordIds,
-  ayahEndWordIds,
   hideAyahNumbers,
   appearance = 'normal',
 }: Props) {
-  const maskColor = paperColor(appearance);
+  const maskColor = maskPaperColor(appearance);
 
   const shapes = useMemo(() => {
     if (!layout || width <= 0 || height <= 0) return null;
     if (
       hiddenWordIds.size === 0 &&
       mistakeWordIds.size === 0 &&
-      !(hideAyahNumbers && ayahEndWordIds.size > 0)
+      !hideAyahNumbers
     ) {
       return null;
     }
@@ -114,57 +102,38 @@ export function HifzMaskOverlay({
     }[] = [];
 
     for (const word of layout.words) {
-      if (word.rect.length < 4) continue;
-      const screen = transform.layoutRectToScreen(word.rect);
+      // Dans le Hafs, un médaillon est une cellule indépendante, sans texte.
+      // Aucun débordement à l'écran : il pourrait cacher le mot voisin.
+      const rect = word.marker ?? word.rect;
+      const screen = transform.layoutRectToScreen(rect);
       if (screen.width <= 0 || screen.height <= 0) continue;
-
-      let markerScreen: {
-        x: number;
-        y: number;
-        width: number;
-        height: number;
-      } | null = null;
-      if (word.marker && word.marker.length >= 4) {
-        const m = transform.layoutRectToScreen(word.marker);
-        if (m.width > 0 && m.height > 0) markerScreen = m;
+      const r = padRect(
+        screen.x,
+        screen.y,
+        screen.width,
+        screen.height,
+        width,
+        height
+      );
+      if (word.marker) {
+        if (hideAyahNumbers) markers.push({ key: `a-${word.id}`, ...r });
+        continue;
       }
 
       // Les fautes ne doivent PAS rester masquées.
       if (hiddenWordIds.has(word.id) && !mistakeWordIds.has(word.id)) {
-        const r = wordMaskRect(word, screen, markerScreen);
         hides.push({ key: `h-${word.id}`, ...r });
       }
 
       if (mistakeWordIds.has(word.id)) {
-        const r = wordMaskRect(word, screen, markerScreen);
-        mistakeFills.push({
-          key: `mf-${word.id}`,
-          x: r.x,
-          y: r.y,
-          w: r.w,
-          h: r.h,
-        });
+        mistakeFills.push({ key: `mf-${word.id}`, ...r });
         const y = screen.y + screen.height * 0.92;
         underlines.push({
           key: `m-${word.id}`,
-          x1: Math.max(2, screen.x - 2),
+          x1: screen.x,
           y1: y,
-          x2: screen.x + screen.width + 2,
+          x2: screen.x + screen.width,
           y2: y,
-        });
-      }
-
-      if (
-        hideAyahNumbers &&
-        (ayahEndWordIds.has(word.id) || word.marker != null) &&
-        markerScreen
-      ) {
-        markers.push({
-          key: `a-${word.id}`,
-          x: markerScreen.x - 1,
-          y: markerScreen.y - 1,
-          w: markerScreen.width + 2,
-          h: markerScreen.height + 2,
         });
       }
     }
@@ -176,7 +145,6 @@ export function HifzMaskOverlay({
     height,
     hiddenWordIds,
     mistakeWordIds,
-    ayahEndWordIds,
     hideAyahNumbers,
   ]);
 
@@ -202,8 +170,6 @@ export function HifzMaskOverlay({
             y={r.y}
             width={r.w}
             height={r.h}
-            rx={4}
-            ry={4}
             fill={maskColor}
           />
         ))}

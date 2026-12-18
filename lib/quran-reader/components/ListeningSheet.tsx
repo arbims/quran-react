@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Modal,
   Pressable,
@@ -79,6 +79,9 @@ export function ListeningSheet({
   const [pageAyahs, setPageAyahs] = useState<PageAyahRef[]>([]);
   const [startRef, setStartRef] = useState<PageAyahRef>({ surah, ayah });
   const [endRef, setEndRef] = useState<PageAyahRef>({ surah, ayah });
+  const [selectionPage, setSelectionPage] = useState(currentPage);
+  const readerPosition = useRef({ page: currentPage, surah, ayah });
+  readerPosition.current = { page: currentPage, surah, ayah };
 
   const surahMeta = catalogSurahs.find((s) => s.id === surah) ?? catalogSurahs[0];
   const pageHasMultipleSurahs = useMemo(() => {
@@ -123,29 +126,28 @@ export function ListeningSheet({
   useEffect(() => {
     if (!visible) return;
     let cancelled = false;
+    // Le suivi audio peut changer de verset ou de page pendant le choix.
+    // Figer la page à l'ouverture pour garder le passage choisi intact.
+    const opening = readerPosition.current;
+    setPageAyahs([]);
+    setSelectionPage(opening.page);
+    setOpenAyahPicker(null);
     (async () => {
-      const layout = await loadPageLayout(currentPage);
+      const layout = await loadPageLayout(opening.page);
       if (cancelled) return;
       const list = ayahsOnPage(layout);
       setPageAyahs(list);
-      setOpenAyahPicker(null);
-      if (list.length === 0) {
-        const fallback = { surah, ayah };
-        setStartRef(fallback);
-        setEndRef(fallback);
-        return;
-      }
       const currentIdx = list.findIndex(
-        (a) => a.surah === surah && a.ayah === ayah
+        (a) => sameAyah(a, opening)
       );
-      const start = list[currentIdx >= 0 ? currentIdx : 0];
+      const start = list[currentIdx >= 0 ? currentIdx : 0] ?? opening;
       setStartRef(start);
       setEndRef(start);
     })();
     return () => {
       cancelled = true;
     };
-  }, [visible, currentPage, surah, ayah]);
+  }, [visible]);
 
   const resetAndClose = () => {
     setScreen('main');
@@ -195,7 +197,7 @@ export function ListeningSheet({
               hitSlop={12}
               style={styles.closeBtn}
             >
-              <Ionicons name="close" size={24} color={AppColors.headerBlue} />
+              <Ionicons name="close" size={24} color={AppColors.brand} />
             </TouchableOpacity>
             <View style={styles.headerText}>
               <Text style={styles.title} allowFontScaling={false}>
@@ -207,7 +209,7 @@ export function ListeningSheet({
               </Text>
               <Text style={styles.subtitle} allowFontScaling={false}>
                 {screen === 'talqin'
-                  ? `الصفحة ${currentPage} · ${passageHint}`
+                  ? `الصفحة ${selectionPage} · ${passageHint}`
                   : `القارئ: ${reciter.nameAr}`}
               </Text>
             </View>
@@ -239,7 +241,7 @@ export function ListeningSheet({
                               selected ? 'checkmark-circle' : 'person-outline'
                             }
                             size={24}
-                            color={AppColors.headerBlue}
+                            color={AppColors.brand}
                           />
                         </View>
                         <View style={styles.rowBody}>
@@ -292,7 +294,7 @@ export function ListeningSheet({
                 <Ionicons
                   name="chevron-back"
                   size={18}
-                  color={AppColors.headerBlue}
+                  color={AppColors.brand}
                 />
                 <View style={styles.reciterPickBody}>
                   <Text style={styles.reciterPickLabel} allowFontScaling={false}>
@@ -306,7 +308,7 @@ export function ListeningSheet({
                   <Ionicons
                     name="mic-outline"
                     size={20}
-                    color={AppColors.headerBlue}
+                    color={AppColors.brand}
                   />
                 </View>
               </TouchableOpacity>
@@ -336,7 +338,7 @@ export function ListeningSheet({
                           : 'chevron-down'
                       }
                       size={16}
-                      color={AppColors.headerBlue}
+                      color={AppColors.brand}
                     />
                   </View>
                 </TouchableOpacity>
@@ -359,7 +361,7 @@ export function ListeningSheet({
                         openAyahPicker === 'end' ? 'chevron-up' : 'chevron-down'
                       }
                       size={16}
-                      color={AppColors.headerBlue}
+                      color={AppColors.brand}
                     />
                   </View>
                 </TouchableOpacity>
@@ -464,7 +466,8 @@ export function ListeningSheet({
               </Text>
 
               <TouchableOpacity
-                style={styles.startBtn}
+                style={[styles.startBtn, (startIndex < 0 || endIndex < startIndex) && { opacity: 0.5 }]}
+                disabled={startIndex < 0 || endIndex < startIndex}
                 activeOpacity={0.85}
                 onPress={() => {
                   onPlayTalqin({
@@ -583,7 +586,7 @@ function AyahSelectList({
                 <Ionicons
                   name="checkmark"
                   size={18}
-                  color={AppColors.headerBlue}
+                  color={AppColors.brand}
                 />
               ) : null}
             </TouchableOpacity>
@@ -608,7 +611,7 @@ function ListenRow({
   return (
     <TouchableOpacity style={styles.row} onPress={onPress} activeOpacity={0.7}>
       <View style={styles.rowIcon}>
-        <Ionicons name={icon} size={24} color={AppColors.headerBlue} />
+        <Ionicons name={icon} size={24} color={AppColors.brand} />
       </View>
       <View style={styles.rowBody}>
         <Text style={styles.rowTitle} allowFontScaling={false}>
@@ -661,12 +664,12 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 20,
     fontWeight: '700',
-    color: AppColors.headerBlueDark,
+    color: AppColors.brandDark,
     textAlign: 'right',
   },
   subtitle: {
     fontSize: 14,
-    color: AppColors.headerBlue,
+    color: AppColors.brand,
     opacity: 0.9,
     marginTop: 4,
     textAlign: 'right',
@@ -717,7 +720,7 @@ const styles = StyleSheet.create({
   },
   chipSelected: {
     backgroundColor: AppColors.fahrasTabSelected,
-    borderColor: AppColors.headerBlue,
+    borderColor: AppColors.brand,
   },
   chipText: {
     fontSize: 15,
@@ -725,7 +728,7 @@ const styles = StyleSheet.create({
     color: '#555',
   },
   chipTextSelected: {
-    color: AppColors.headerBlueDark,
+    color: AppColors.brandDark,
     fontWeight: '700',
   },
   pickers: {
@@ -756,7 +759,7 @@ const styles = StyleSheet.create({
   pickerValue: {
     fontSize: 18,
     fontWeight: '700',
-    color: AppColors.headerBlueDark,
+    color: AppColors.brandDark,
     textAlign: 'right',
   },
   listBox: {
@@ -786,7 +789,7 @@ const styles = StyleSheet.create({
     textAlign: 'right',
   },
   listRowSelected: {
-    color: AppColors.headerBlueDark,
+    color: AppColors.brandDark,
     fontWeight: '700',
   },
   hint: {
@@ -822,7 +825,7 @@ const styles = StyleSheet.create({
   reciterPickValue: {
     fontSize: 16,
     fontWeight: '700',
-    color: AppColors.headerBlueDark,
+    color: AppColors.brandDark,
     textAlign: 'right',
     marginTop: 2,
   },
@@ -830,7 +833,7 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: 'rgba(43,93,182,0.12)',
+    backgroundColor: AppColors.brandWash,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -838,7 +841,7 @@ const styles = StyleSheet.create({
     marginTop: 20,
     height: 48,
     borderRadius: 12,
-    backgroundColor: AppColors.headerBlue,
+    backgroundColor: AppColors.brand,
     flexDirection: 'row-reverse',
     alignItems: 'center',
     justifyContent: 'center',
@@ -859,7 +862,7 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: 'rgba(43,93,182,0.12)',
+    backgroundColor: AppColors.brandWash,
     alignItems: 'center',
     justifyContent: 'center',
     marginLeft: 14,
@@ -894,7 +897,7 @@ const styles = StyleSheet.create({
   },
   backText: {
     fontSize: 16,
-    color: AppColors.headerBlue,
+    color: AppColors.brand,
     fontWeight: '600',
   },
 });

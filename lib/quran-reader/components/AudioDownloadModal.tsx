@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import React from 'react';
 import { ActivityIndicator, Modal, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { AppColors } from '../theme/appColors';
 
 interface AudioDownloadModalProps {
   visible: boolean;
@@ -45,7 +46,7 @@ export const AudioDownloadModal: React.FC<AudioDownloadModalProps> = ({
       <View style={styles.modalOverlay}>
         <View style={styles.modalContainer}>
           <LinearGradient
-            colors={['#3F5FE8', '#5B7FFF', '#3F5FE8']}
+            colors={AppColors.chromeGradient}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 1 }}
             style={styles.modalContent}
@@ -76,7 +77,7 @@ export const AudioDownloadModal: React.FC<AudioDownloadModalProps> = ({
                     <View style={[styles.progressBar, { width: `${progressPercentage}%` }]} />
                   </View>
                   <Text style={styles.progressText} allowFontScaling={false}>{progressPercentage}%</Text>
-                  <ActivityIndicator size="small" color="#3F5FE8" style={styles.loader} />
+                  <ActivityIndicator size="small" color={AppColors.brand} style={styles.loader} />
                 </View>
               )}
 
@@ -116,7 +117,7 @@ export const AudioDownloadModal: React.FC<AudioDownloadModalProps> = ({
                 onPress={handleDownload}
                 activeOpacity={0.7}
               >
-                <Ionicons name="cloud-download" size={20} color="#3F5FE8" />
+                <Ionicons name="cloud-download" size={20} color={AppColors.brand} />
                 <Text style={styles.buttonText} allowFontScaling={false}>تحميل</Text>
               </TouchableOpacity>
 
@@ -197,7 +198,7 @@ const styles = StyleSheet.create({
   },
   downloadButton: {
     backgroundColor: '#FFFFFF',
-    borderColor: '#5B7FFF',
+    borderColor: AppColors.brandMid,
   },
   retryButton: {
     backgroundColor: '#FFC107',
@@ -206,7 +207,7 @@ const styles = StyleSheet.create({
   },
   neverButton: {
     backgroundColor: 'rgba(255, 255, 255, 0.9)',
-    borderColor: '#3F5FE8',
+    borderColor: AppColors.brand,
   },
   cancelButton: {
     backgroundColor: 'rgba(255, 255, 255, 0.15)',
@@ -215,7 +216,7 @@ const styles = StyleSheet.create({
   },
   buttonText: {
     fontSize: 16,
-    color: '#3F5FE8',
+    color: AppColors.brand,
     fontWeight: '600',
   },
   cancelButtonText: {
@@ -237,7 +238,7 @@ const styles = StyleSheet.create({
   },
   progressBar: {
     height: '100%',
-    backgroundColor: '#3F5FE8',
+    backgroundColor: AppColors.brand,
     borderRadius: 4,
   },
   progressText: {

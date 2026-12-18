@@ -70,13 +70,13 @@ function MenuRow({
 }) {
   return (
     <TouchableOpacity style={styles.menuRow} onPress={onTap} activeOpacity={0.7}>
-      <Ionicons name={icon} size={24} color={AppColors.headerBlue} />
+      <Ionicons name={icon} size={24} color={AppColors.brand} />
       <View style={styles.menuRowText}>
         <Text style={styles.menuRowTitle}>{title}</Text>
         <Text style={styles.menuRowSubtitle}>{subtitle}</Text>
       </View>
       {showChevron ? (
-        <Ionicons name="chevron-back" size={20} color={AppColors.headerBlue} />
+        <Ionicons name="chevron-back" size={20} color={AppColors.brand} />
       ) : null}
     </TouchableOpacity>
   );
@@ -104,7 +104,7 @@ export function MenuSheet({
         <View style={styles.header}>
           <Text style={styles.title}>القائمة</Text>
           <TouchableOpacity onPress={onClose} hitSlop={8}>
-            <Ionicons name="close" size={26} color={AppColors.headerBlue} />
+            <Ionicons name="close" size={26} color={AppColors.brand} />
           </TouchableOpacity>
         </View>
 
@@ -118,12 +118,12 @@ export function MenuSheet({
               value={readingReminder}
               onValueChange={onReadingReminderChange}
               trackColor={{ false: '#ccc', true: AppColors.fahrasTabSelected }}
-              thumbColor={readingReminder ? AppColors.headerBlue : '#f4f3f4'}
+              thumbColor={readingReminder ? AppColors.brand : '#f4f3f4'}
             />
           </View>
 
           <View style={styles.sectionHead}>
-            <Ionicons name="sunny-outline" size={22} color={AppColors.headerBlue} />
+            <Ionicons name="sunny-outline" size={22} color={AppColors.brand} />
             <Text style={styles.sectionTitle}>مظهر الصفحات</Text>
           </View>
 
@@ -214,7 +214,7 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 22,
     fontWeight: '700',
-    color: AppColors.headerBlueDark,
+    color: AppColors.brandDark,
     writingDirection: 'rtl',
   },
   reminderCard: {
@@ -249,7 +249,7 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontSize: 16,
     fontWeight: '600',
-    color: AppColors.headerBlueDark,
+    color: AppColors.brandDark,
     writingDirection: 'rtl',
   },
   chips: {
@@ -267,7 +267,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   chipSelected: {
-    borderColor: AppColors.headerBlue,
+    borderColor: AppColors.brand,
     backgroundColor: AppColors.fahrasTabSelected,
   },
   chipPreview: {
@@ -290,7 +290,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   chipLabelSelected: {
-    color: AppColors.headerBlueDark,
+    color: AppColors.brandDark,
   },
   menuRow: {
     flexDirection: 'row-reverse',

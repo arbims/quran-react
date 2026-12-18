@@ -18,7 +18,7 @@ function relativeLuminance(hex: string): number {
 
 /**
  * Barres système alignées sur Flutter `readingSystemUi` :
- * — menus : bleu + icônes claires
+ * — menus : vert olive + icônes claires
  * — plein écran : fond mushaf (noir/gris foncé) sans scrim gris Android
  */
 export async function applyReadingSystemUi(options: {
@@ -37,12 +37,12 @@ export async function applyReadingSystemUi(options: {
     StatusBar.setHidden(false);
     StatusBar.setBarStyle('light-content');
     if (Platform.OS === 'android') {
-      StatusBar.setBackgroundColor(AppColors.headerBlue);
+      StatusBar.setBackgroundColor(AppColors.brand);
       StatusBar.setTranslucent(true);
-      // Edge-to-edge : la couleur de fond n'est pas applicable ; le chrome bleu
-      // remplit déjà l'inset. Style boutons = clairs sur bleu.
+      // Edge-to-edge : la couleur de fond n'est pas applicable ; le chrome vert
+      // remplit déjà l'inset. Style boutons = clairs sur vert.
       await NavigationBar.setButtonStyleAsync('light').catch(() => undefined);
-      await NavigationBar.setBackgroundColorAsync(AppColors.headerBlue).catch(
+      await NavigationBar.setBackgroundColorAsync(AppColors.brand).catch(
         () => undefined
       );
     }

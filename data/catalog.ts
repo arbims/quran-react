@@ -134,50 +134,24 @@ export const catalogSurahs: CatalogSurah[] = SURAH_META.map((s) => ({
   startPage: surahStartPages[s.id] ?? 1,
 }));
 
-export const catalogJuzz: CatalogJuzz[] = [
-  { number: 1, startPage: 1 },
-  { number: 2, startPage: 22 },
-  { number: 3, startPage: 42 },
-  { number: 4, startPage: 62 },
-  { number: 5, startPage: 82 },
-  { number: 6, startPage: 102 },
-  { number: 7, startPage: 121 },
-  { number: 8, startPage: 142 },
-  { number: 9, startPage: 162 },
-  { number: 10, startPage: 182 },
-  { number: 11, startPage: 201 },
-  { number: 12, startPage: 222 },
-  { number: 13, startPage: 242 },
-  { number: 14, startPage: 262 },
-  { number: 15, startPage: 282 },
-  { number: 16, startPage: 302 },
-  { number: 17, startPage: 322 },
-  { number: 18, startPage: 342 },
-  { number: 19, startPage: 362 },
-  { number: 20, startPage: 382 },
-  { number: 21, startPage: 402 },
-  { number: 22, startPage: 422 },
-  { number: 23, startPage: 442 },
-  { number: 24, startPage: 462 },
-  { number: 25, startPage: 482 },
-  { number: 26, startPage: 502 },
-  { number: 27, startPage: 522 },
-  { number: 28, startPage: 542 },
-  { number: 29, startPage: 562 },
-  { number: 30, startPage: 582 },
+/** Page du premier verset de chaque hizb, mushaf médinois (Quran.com v4, verses/by_hizb). */
+const HIZB_START_PAGES = [
+  1, 11, 22, 32, 42, 51, 62, 72, 82, 92,
+  102, 112, 121, 132, 142, 151, 162, 173, 182, 192,
+  201, 212, 222, 231, 242, 252, 262, 272, 282, 292,
+  302, 312, 322, 332, 342, 352, 362, 371, 382, 392,
+  402, 413, 422, 431, 442, 451, 462, 472, 482, 491,
+  502, 513, 522, 531, 542, 553, 562, 572, 582, 591,
 ];
 
-/** 60 ahzab : même formule que Flutter `hizb_data.dart`. */
-export const catalogHizb: CatalogHizb[] = catalogJuzz.flatMap((j, idx) => {
-  const next = catalogJuzz[idx + 1];
-  const mid = next
-    ? Math.floor((j.startPage + next.startPage) / 2)
-    : j.startPage + 10;
-  return [
-    { number: idx * 2 + 1, startPage: j.startPage },
-    { number: idx * 2 + 2, startPage: mid },
-  ];
-});
+export const catalogHizb: CatalogHizb[] = HIZB_START_PAGES.map((startPage, idx) => ({
+  number: idx + 1,
+  startPage,
+}));
+
+export const catalogJuzz: CatalogJuzz[] = HIZB_START_PAGES
+  .filter((_, idx) => idx % 2 === 0)
+  .map((startPage, idx) => ({ number: idx + 1, startPage }));
 
 export function surahForPage(page: number): CatalogSurah {
   let current = catalogSurahs[0];

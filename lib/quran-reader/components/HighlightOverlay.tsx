@@ -65,13 +65,8 @@ export function HighlightOverlay({
             y={r.y}
             width={r.w}
             height={r.h}
-            rx={2}
-            ry={2}
             fill={color}
             fillOpacity={fillOpacity}
-            stroke={color}
-            strokeWidth={1.5}
-            strokeOpacity={0.85}
           />
         ))}
       </Svg>

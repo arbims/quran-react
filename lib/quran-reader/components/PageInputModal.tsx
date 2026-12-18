@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { AppColors } from '../theme/appColors';
 import { FIRST_PAGE, LAST_PAGE } from '../constants';
 import { LinearGradient } from 'expo-linear-gradient';
 import React from 'react';
@@ -29,7 +30,7 @@ export const PageInputModal: React.FC<PageInputModalProps> = ({
       <Pressable style={styles.modalOverlay} onPress={onClose}>
         <Pressable style={styles.modalContent} onPress={(e) => e.stopPropagation()}>
           <LinearGradient
-            colors={['#3F5FE8', '#5B7FFF', '#3F5FE8']}
+            colors={AppColors.chromeGradient}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 1 }}
             style={styles.modalGradient}
